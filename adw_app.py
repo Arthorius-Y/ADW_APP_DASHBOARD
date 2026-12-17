@@ -1,5 +1,3 @@
-import base64
-from io import BytesIO
 from pathlib import Path
 
 import numpy as np
@@ -229,18 +227,6 @@ st.markdown(
         font-size: 0.8rem;
         font-weight: 500;
         margin-top: 0.65rem;
-    }}
-    .brand-logo-card {{
-        background: #FFFFFF;
-        border: 1px solid {BORDER};
-        border-radius: 12px;
-        padding: 0.55rem 0.7rem;
-        margin-bottom: 1.05rem;
-    }}
-    .brand-logo-img {{
-        width: 100%;
-        height: auto;
-        display: block;
     }}
     .brand-wordmark {{
         font-size: 1.75rem;
@@ -619,18 +605,27 @@ def run_model_selection(y_train_values: tuple):
     rows = []
     fitted_map = {}
     for name, order, sorder in candidates:
-        res = SARIMAX(
+        # Gunakan cov_type="oim" (Hessian) tanpa transformasi batas invertibilitas
+        # agar galat baku ma.S.L7 di batas -1 konsisten dengan Arima(..., method="ML") di R
+        model_k = SARIMAX(
             y_train,
             order=order,
             seasonal_order=sorder,
             enforce_stationarity=True,
-            enforce_invertibility=True,
-        ).fit(disp=False)
+            enforce_invertibility=False,
+        )
+        try:
+            res = model_k.fit(disp=False, cov_type="oim")
+        except Exception:
+            res = model_k.fit(disp=False, cov_type="approx")
         sig_flags = []
         for param_name, pval in res.pvalues.items():
             if param_name == "sigma2":
                 continue
-            status = "sig." if pval < 0.05 else "tdk sig."
+            if pd.isna(pval):
+                status = "batas -1" if abs(float(res.params[param_name])) >= 0.999 else "tdk terhitung"
+            else:
+                status = "sig." if pval < 0.05 else "tdk sig."
             sig_flags.append(f"{param_name} {status}")
         rows.append(
             {
@@ -668,145 +663,16 @@ def run_holdout_eval(y_values: tuple, is_omzet: bool = False):
 
 
 
-# Path aset & fallback logo DELIVO (base64 agar tetap tampil walau file gambar belum ada)
-BASE_DIR = Path(__file__).resolve().parent
-DATA_CANDIDATES = [
-    BASE_DIR / "dataset_harian_delivo.csv",
-    Path("dataset_harian_delivo.csv"),
-]
-LOGO_CANDIDATES = [
-    BASE_DIR / "Logo DELIVO.png",
-    BASE_DIR / "logo_delivo.png",
-    BASE_DIR / "assets" / "Logo DELIVO.png",
-    BASE_DIR / "assets" / "logo_delivo.png",
-    Path("Logo DELIVO.png"),
-    Path("logo_delivo.png"),
-    BASE_DIR / "logo.png",
-    Path("logo.png"),
-]
-EMBEDDED_LOGO_B64 = (
-    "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"
-    "PZ93uyxy0+VyMZ1eapwJZ2w/SbQXp7GRsnZ0fMXzzJYFdRGzAq+vU/1KbaTnBz65htaHiiG+ZxD9txhUMYEVR2+OtNfvrW+s"
-    "5ai4dHDjxs2br7599fob0JyDDtcyIPHrFhGccpqinqAlYvi3Xwa9KqbB8pZ3L6Q3jJnV0eoHnWA1Y3w5OETVhzZZCOoQnEQt"
-    "HDYHRZ4OB4xEovpF7ChzEq/goQpDajawUnFRM5IoIptimyMO5zqKy7lQMf4dsLn56sWN13+Lpzc7bmU7ZppO62EOzt8pLR89"
-    "xlsvgM7DpaVlJHO7Z2/bSAkDUtVskYU5gaPkRZOcsBxM03HpZN2CP91l4ZsVnGal090YLFtMnaE5QbtxUszGM2vq8KUizUcs"
-    "rSrUFZGli3BAT2gjCoiMCgIzjC1/9T83b964ceP1/7Ls45YrVKtVU3MXIhvr9zPm7mEj6CaTRsar9x4/7jaMsx2MykqJoD3D"
-    "s/6mBqi8ebHHTNplQZ086uCBn+yyCFpQoYGWBsphGB/OUGdrwO3yfTjhCaYvCzUWeb+QzvMwOxwQ9HjWG7uJPWRVwCbNfn3T"
-    "h/NdvNwttExBSRaSptte33vDNc5uHPcf/D0oPqKIPbZLiKGk8UaQxCf6uyykxPhpnZUorDmsv0iG9ueM9B9Y/1f1KSV2ShDh"
-    "bH8hWuelhGVGx0fuYDjgXsvfYTivvzkolzd3PUfQMpmQlxf3mNF3r87a4TcoI+ufmuClxr8VHV8kxWL7C00xe/JpDd2K2v/U"
-    "G11rknvBVbpTWzOeZokRKh4vFqFEqk+2g+j22ioo8ddfH33vK87f5lCaU7aFsBCx3H0leqkb+X5J+1ENRm3EYpWGyhhTZ3bt"
-    "7p348l9ffI8c8o3Xr79fnkNw2JpQ7x07nUvcmv3LevmPPNfUSDlcfrT4Jbjjm6//7/vvXuJdgOkie6fSyjv/5DuPz+EfyAz4"
-    "lb9/+ff/5xqPHj/fLPk7JOm7nQL5i3zOP4vIqcUrC09flspo82hubfXa7B3GE/8kHDx6Oj8//6iMKs3c2sb6g1/O5DqpN/gS"
-    "Uzn3rvIfGEhqy8sv99HGdR6hgaJq/ed42aE7uWDT+kUuSXjmWdYXMwcapm3uUuyUJLrLS0ubTxYX3QURowHFeUuvWMmZlN9k"
-    "NVBfpRolSYaEOOs3Co0ofgmXiaIjKgzklCYjE/CPxBGYiMLpqNw/S2jBWfRnQrXKBJs58FXIDKrYZEYGJxtFbz/LjP9npDJn"
-    "hWXmAK041KHubj1BWrO+sfOWXrCSFbsNelG3LIshwpSokUw2RTSyqEDgDrWelcwQxKFJqNl6M+JBVX3HOiba24ScraAQrPUI"
-    "QhGI46ywG4FBtVo7RbTDhNyOEeEkkWl30KBY0z6MElGlbWky4Yn1rBg+FNsM4bWhSrVBXy0rm5m+XBXD4dvKO06hJWxsbN27"
-    "/nbQwC+LssFAbczItkbIloBa5CrRwN0ortmMElVQgCTcd9Ej6hZH9BTZICyTMMQYhqMRhF0lVOBWz5JEzzZILgtw4GzYUi1/"
-    "S2KzTkQNom4TcjJMeMWG0RQZJhImtkWDECy0y1iuN6c/Pi0Obji0KrQKBskIb/OVzqhiCWA0YU1oKnAb4DNSIsARcauuuQ0f"
-    "aykC7ikjykTFgltEqwkDcHzNUbNwFv6qaC0vawJljwhHapavDl5WqRBc0hZMSwOFMoAwgK/6cICKqdWV7LR7lk11u5yOi00N"
-    "bc323u7LwGRKa8L0GQMrAYITUYlKAEcgsBJZACcbBTgyUYdRHMCK1k40B0apYhSjQ3C4rADOCzQnZFqBI5cr8NnSGFVliG0r"
-    "gCMAHMDZhF9QyfA0OMhB1UtzSwcoWrlO661md2pdFdoAp9HIgvUrzQppZJsxBTclODvpxZI90AUB7iAKJghPugalvSZ6dQn7"
-    "HDMUNiMCuCKAUzOIcA0erVbz6qxHCCK6bVTAds0UaFLMqjQE8GtABB4Hl6wTKtXzsuCZIjHVrk0JbWDEqc3SUprNzrtuwXi7"
-    "wTvaVXopgjQPwyZojaqA01HtXqWLNyzYYdMWDIJ83iGYrkwcQ5Ud7WkQa7TDWBe/YQLOImZW8NnUydme7cHZDnw2n6AsptE7"
-    "RC22mKaYMj7sweEu+CNv1/RAOc3Drje1gCcJoTSHPXLHectsJudkwVPk2j/cxOe48xQe3I/Q7dRBCYWr+J0Y99ZJkGfcfyVF"
-    "TI+w5y/GSJI4c3MIeabdt/HiOJvNEDMZZfPYOygX06zN/NJKzZ9/OimTqZfKbESYFeHjlUNGftjtpe2ZSU3qBJI9yChTM7WZ"
-    "mOV0KzMI05IwU511/KbpTSU6YzONjTr7fw2a6o2jxgzCTGYyk5n83PIPkrySWtt0ucEAAAAASUVORK5CYII="
-)
-
-
-@st.cache_data(show_spinner=False)
-def load_logo_b64() -> str:
-    """Muat logo dari file lokal jika ada (prioritas resolusi asli), atau pakai fallback tersemat."""
-    logo_path = next((p for p in LOGO_CANDIDATES if p.exists()), None)
-    if logo_path is not None:
-        try:
-            from PIL import Image
-
-            img = Image.open(logo_path).convert("RGBA")
-            arr = np.array(img)
-            non_bg = (arr[:, :, 3] > 20) & ~(
-                (arr[:, :, 0] > 245) & (arr[:, :, 1] > 245) & (arr[:, :, 2] > 245)
-            )
-            coords = np.argwhere(non_bg)
-            if coords.size > 0:
-                y0, x0 = coords.min(axis=0)
-                y1, x1 = coords.max(axis=0) + 1
-                pad = 6
-                img = img.crop(
-                    (
-                        max(0, x0 - pad),
-                        max(0, y0 - pad),
-                        min(img.width, x1 + pad),
-                        min(img.height, y1 + pad),
-                    )
-                )
-            buf = BytesIO()
-            img.save(buf, format="PNG")
-            return base64.b64encode(buf.getvalue()).decode("ascii")
-        except Exception:
-            return base64.b64encode(logo_path.read_bytes()).decode("ascii")
-    return EMBEDDED_LOGO_B64
-
-
 # Sidebar
-DATA_PATH = next((p for p in DATA_CANDIDATES if p.exists()), Path("dataset_harian_delivo.csv"))
-LOGO_B64 = load_logo_b64()
+BASE_DIR = Path(__file__).resolve().parent
+DATA_PATH = BASE_DIR / "dataset_harian_delivo.csv"
+LOGO_PATH = BASE_DIR / "Logo DELIVO.png"
+if not LOGO_PATH.exists():
+    LOGO_PATH = BASE_DIR / "logo_delivo.png"
 
 with st.sidebar:
-    if LOGO_B64:
-        st.markdown(
-            f'<div class="brand-logo-card">'
-            f'<img src="data:image/png;base64,{LOGO_B64}" class="brand-logo-img" alt="Logo DELIVO" />'
-            f'</div>',
-            unsafe_allow_html=True,
-        )
+    if LOGO_PATH.exists():
+        st.image(str(LOGO_PATH), use_container_width=True)
     else:
         st.markdown(
             '<div class="brand-wordmark">DELIVO</div>'
@@ -1494,27 +1360,8 @@ with tab4:
     )
     wape_global_str = "-" if np.isnan(eval_wape_global) else f"{fmt_id(eval_wape_global, 2)}%"
 
-    idx_peak = int(df["total_resi"].idxmax())
-    max_resi_val = float(df["total_resi"].iloc[idx_peak])
-    max_resi_date = df["tanggal"].iloc[idx_peak]
-
-    r1, r2 = st.columns(2)
+    r1, r2, r3 = st.columns(3)
     with r1:
-        st.markdown(
-            f'<div class="delivo-card">'
-            f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
-            f'    <div class="card-label" style="margin-bottom:0;"><strong>Jalur Sortir & Fokus Mitra Utama</strong></div>'
-            f'    <span class="pill" style="background:{BLUE_BG};color:{BLUE_TXT};">Prioritas Tinggi</span>'
-            f'  </div>'
-            f'  <div class="card-value">{fmt_id(top2_share, 2)}% volume</div>'
-            f'  <div class="card-caption">WAHANA: {fmt_id(wahana_share, 2)}% ({fmt_id(wahana_resi, 0)} resi)<br>'
-            f'  Lion: {fmt_id(lion_resi_share, 2)}% ({fmt_id(lion_resi, 0)} resi · Rp {fmt_id(lion_omz, 2)} Jt)</div>'
-            f'  <div class="action-note" style="background:{BLUE_BG};color:{BLUE_TXT};">'
-            f'    Sediakan jalur sortir khusus WAHANA dan Lion agar antrean JNE, JNT, dan TIKI tidak terhambat.</div>'
-            f'</div>',
-            unsafe_allow_html=True,
-        )
-    with r2:
         st.markdown(
             f'<div class="delivo-card">'
             f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
@@ -1525,40 +1372,37 @@ with tab4:
             f'  <div class="card-caption">Puncak Jumat (+{fmt_id(friday_idx, 2)}) & Selasa (+{fmt_id(tuesday_idx, 2)} resi)<br>'
             f'  Minggu turun jauh (rata-rata {fmt_id(sunday_mean, 2)} resi/hari)</div>'
             f'  <div class="action-note" style="background:{ORANGE_BG};color:{ORANGE_TXT};">'
-            f'    Jadwalkan petugas penuh pada Senin sampai Sabtu (terutama Selasa dan Jumat) dan terapkan shift minimal pada Minggu.</div>'
+            f'    Jadwalkan petugas penuh pada Senin sampai Sabtu, terutama Selasa dan Jumat, lalu kurangi petugas pada Minggu.</div>'
             f'</div>',
             unsafe_allow_html=True,
         )
-
-    st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
-    r3, r4 = st.columns(2)
+    with r2:
+        st.markdown(
+            f'<div class="delivo-card">'
+            f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
+            f'    <div class="card-label" style="margin-bottom:0;"><strong>Jalur Sortir & Mitra Utama</strong></div>'
+            f'    <span class="pill" style="background:{BLUE_BG};color:{BLUE_TXT};">Prioritas Tinggi</span>'
+            f'  </div>'
+            f'  <div class="card-value">{fmt_id(top2_share, 2)}% volume</div>'
+            f'  <div class="card-caption">WAHANA: {fmt_id(wahana_share, 2)}% ({fmt_id(wahana_resi, 0)} resi)<br>'
+            f'  Lion: {fmt_id(lion_resi_share, 2)}% ({fmt_id(lion_resi, 0)} resi · Rp {fmt_id(lion_omz, 2)} Jt)</div>'
+            f'  <div class="action-note" style="background:{BLUE_BG};color:{BLUE_TXT};">'
+            f'    Sediakan jalur sortir tersendiri untuk WAHANA dan Lion agar antrean mitra lain tidak terhambat.</div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
     with r3:
         st.markdown(
             f'<div class="delivo-card">'
             f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
-            f'    <div class="card-label" style="margin-bottom:0;"><strong>Stok Kemasan & Re-estimasi Bulanan</strong></div>'
+            f'    <div class="card-label" style="margin-bottom:0;"><strong>Stok Kemasan & Latih Ulang Model</strong></div>'
             f'    <span class="pill" style="background:{TEAL_BG};color:{TEAL_TXT};">Antisipasi Lonjakan</span>'
             f'  </div>'
             f'  <div class="card-value">±{fmt_id(ci_half_width, 0)} resi</div>'
             f'  <div class="card-caption">Batas atas interval 95% hingga {fmt_id(max_upper_95, 1)} resi/hari<br>'
             f'  WAPE data uji 20%: {wape_global_str}</div>'
             f'  <div class="action-note" style="background:{TEAL_BG};color:{TEAL_TXT};">'
-            f'    Siapkan cadangan bahan kemasan mengacu pada batas atas interval 95%, bukan hanya titik prediksi, dan latih ulang model setiap akhir bulan.</div>'
-            f'</div>',
-            unsafe_allow_html=True,
-        )
-    with r4:
-        st.markdown(
-            f'<div class="delivo-card">'
-            f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
-            f'    <div class="card-label" style="margin-bottom:0;"><strong>Pencatatan Variabel Eksternal</strong></div>'
-            f'    <span class="pill" style="background:{ROSE_BG};color:{ROSE_TXT};">Pengembangan Data</span>'
-            f'  </div>'
-            f'  <div class="card-value">{fmt_id(max_resi_val, 0)} resi</div>'
-            f'  <div class="card-caption">Lonjakan tertinggi terjadi pada {tgl_id(max_resi_date)}<br>'
-            f'  Model murni belum memuat variabel promo atau kampanye</div>'
-            f'  <div class="action-note" style="background:{ROSE_BG};color:{ROSE_TXT};">'
-            f'    Mulai catat tanggal promo, kampanye belanja, dan hari libur nasional sebagai variabel penjelas untuk pemodelan berikutnya.</div>'
+            f'    Siapkan cadangan bahan kemasan dengan mengacu pada batas atas interval, dan latih ulang model setiap akhir bulan dengan data terbaru.</div>'
             f'</div>',
             unsafe_allow_html=True,
         )
