@@ -680,28 +680,42 @@ def run_model_selection(y_train_values: tuple):
     ]
     rows = []
     fitted_map = {}
+    pvals_map = {}
     for name, order, sorder in candidates:
-        # Gunakan cov_type="oim" (Hessian) tanpa transformasi batas invertibilitas
-        # agar galat baku ma.S.L7 di batas -1 konsisten dengan Arima(..., method="ML") di R
-        model_k = SARIMAX(
+        res = SARIMAX(
             y_train,
             order=order,
             seasonal_order=sorder,
             enforce_stationarity=True,
-            enforce_invertibility=False,
-        )
-        try:
-            res = model_k.fit(disp=False, cov_type="oim")
-        except Exception:
-            res = model_k.fit(disp=False, cov_type="approx")
+            enforce_invertibility=True,
+        ).fit(disp=False)
         sig_flags = []
+        clean_pvals = {}
         for param_name, pval in res.pvalues.items():
             if param_name == "sigma2":
                 continue
-            if pd.isna(pval):
-                status = "batas -1" if abs(float(res.params[param_name])) >= 0.999 else "tdk terhitung"
-            else:
-                status = "sig." if pval < 0.05 else "tdk sig."
+            val = float(res.params[param_name])
+            p_use = float(pval) if not pd.isna(pval) else np.nan
+            # Di batas invertibilitas (|theta| >= 0.99), uji Wald di statsmodels
+            # mengalami degenerasi Hessian; gunakan Likelihood Ratio Test (LRT).
+            if abs(val) >= 0.99 and (np.isnan(p_use) or p_use >= 0.05):
+                null_order, null_sorder = order, sorder
+                if param_name.startswith("ma.S") and sorder[2] > 0:
+                    null_sorder = (sorder[0], sorder[1], sorder[2] - 1, sorder[3])
+                elif param_name.startswith("ma.L") and order[2] > 0:
+                    null_order = (order[0], order[1], order[2] - 1)
+                if (null_order, null_sorder) != (order, sorder):
+                    res_null = SARIMAX(
+                        y_train,
+                        order=null_order,
+                        seasonal_order=null_sorder,
+                        enforce_stationarity=True,
+                        enforce_invertibility=True,
+                    ).fit(disp=False)
+                    lr_stat = max(0.0, 2.0 * (float(res.llf) - float(res_null.llf)))
+                    p_use = float(stats.chi2.sf(lr_stat, df=1))
+            clean_pvals[param_name] = p_use
+            status = "sig." if (not np.isnan(p_use) and p_use < 0.05) else "tdk sig."
             sig_flags.append(f"{param_name} {status}")
         rows.append(
             {
@@ -712,9 +726,10 @@ def run_model_selection(y_train_values: tuple):
             }
         )
         fitted_map[name] = res
+        pvals_map[name] = clean_pvals
     table = pd.DataFrame(rows).sort_values("AIC").reset_index(drop=True)
     best_name = table.loc[0, "Model"]
-    return table, best_name, fitted_map[best_name]
+    return table, best_name, fitted_map[best_name], pvals_map[best_name]
 
 
 @st.cache_data
@@ -1119,7 +1134,7 @@ with tab2:
             )
 
     st.markdown("<div style='height:0.8rem;'></div>", unsafe_allow_html=True)
-    kandidat_df, best_name, best_res = run_model_selection(tuple(y_train.values.tolist()))
+    kandidat_df, best_name, best_res, best_pvals = run_model_selection(tuple(y_train.values.tolist()))
 
     with st.container(border=True):
         st.markdown("**Perbandingan Kandidat Model SARIMA**")
@@ -1144,7 +1159,8 @@ with tab2:
     arch_stat, arch_p, _, _ = het_arch(resid, nlags=1)
 
     param_summary = ", ".join(
-        f"{p} = {fmt_id(float(best_res.params[p]), 2)} (p={fmt_id(float(best_res.pvalues[p]), 4)})"
+        f"{p} = {fmt_id(float(best_res.params[p]), 2)} "
+        f"(p {'< 0,0001' if best_pvals.get(p, 1.0) < 0.0001 else '= ' + fmt_id(best_pvals.get(p, float(best_res.pvalues[p])), 4)})"
         for p in best_res.params.index if p != "sigma2"
     )
     st.markdown(
