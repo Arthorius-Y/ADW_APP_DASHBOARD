@@ -10,15 +10,15 @@ from statsmodels.tsa.seasonal import seasonal_decompose
 from statsmodels.tsa.statespace.sarimax import SARIMAX
 from statsmodels.tsa.stattools import adfuller
 
-# ── Konfigurasi Halaman ────────────────────────────────────────────────────────
+# Konfigurasi halaman
 st.set_page_config(
-    page_title="Delivo — Analisis & Peramalan Multi-Kurir Solo",
-    page_icon="📦",
+    page_title="Delivo: Analisis & Peramalan Multi-Kurir Solo",
+    page_icon=":material/inventory_2:",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-# ── Warna & Tema Delivo (Sans-Serif Sederhana: Inter) ──────────────────────────
+# Warna dan tema Delivo (Inter)
 NAVY = "#1A1F5C"
 ROYAL = "#282F8E"
 ORANGE = "#E0823E"
@@ -259,7 +259,7 @@ st.markdown(
 )
 
 
-# ── Konstanta Hari & Bulan Indonesia (Bebas Masalah Locale OS) ─────────────────
+# Konstanta hari dan bulan (independen dari locale OS)
 HARI_ID = {
     0: "Senin", 1: "Selasa", 2: "Rabu", 3: "Kamis",
     4: "Jumat", 5: "Sabtu", 6: "Minggu",
@@ -272,7 +272,7 @@ BULAN_ID = {
 KURIR_LIST = ["Lion", "WAHANA", "JNE", "JNT", "TIKI"]
 
 
-# ── Helper Format & Grafik ─────────────────────────────────────────────────────
+# Helper format dan grafik
 def fmt_id(value: float, decimals: int = 2) -> str:
     s = f"{value:,.{decimals}f}"
     return s.replace(",", "X").replace(".", ",").replace("X", ".")
@@ -325,7 +325,7 @@ def build_trend_figure(
     height: int = 290,
     max_ticks: int = 10,
 ) -> tuple[go.Figure, str]:
-    """Grafik tren harian detail dengan sumbu X/Y, garis rata-rata, dan hover Indonesia."""
+    """Grafik tren harian dengan sumbu X/Y, garis rata-rata, dan hover Indonesia."""
     df_p = df_plot.reset_index(drop=True)
     y_clean = pd.to_numeric(y_series, errors="coerce").reset_index(drop=True)
     valid = y_clean.notna()
@@ -356,7 +356,6 @@ def build_trend_figure(
                 showlegend=False,
             )
         )
-        # Item legenda warna hari normal vs Minggu
         fig.add_trace(go.Bar(x=[None], y=[None], marker_color=color, name="Sen–Sab"))
         fig.add_trace(go.Bar(x=[None], y=[None], marker_color=ORANGE, name="Minggu"))
     else:
@@ -507,7 +506,7 @@ def range_selector(n_days: int, key_suffix: str) -> int:
     return n_days
 
 
-# ── Load Dataset ───────────────────────────────────────────────────────────────
+# Load dataset
 @st.cache_data
 def load_data(file_source) -> pd.DataFrame:
     df = pd.read_csv(file_source)
@@ -527,7 +526,7 @@ def load_data(file_source) -> pd.DataFrame:
     return df
 
 
-# ── Pemodelan & Validasi Dinamis ───────────────────────────────────────────────
+# Pemodelan dan validasi
 @st.cache_data
 def run_model_selection(y_train_values: tuple):
     y_train = pd.Series(y_train_values, dtype=float)
@@ -618,7 +617,7 @@ def run_rolling_cv(df_raw: pd.DataFrame, target_col: str = "total_resi", test_le
     return pd.DataFrame(summary)
 
 
-# ── Sidebar Ringkas (Logo Delivo + Kontrol Esensial) ───────────────────────────
+# Sidebar
 DATA_PATH = Path("dataset_final_harian_92hari.csv")
 LOGO_PATH = Path("logo_delivo.png")
 
@@ -639,8 +638,8 @@ with st.sidebar:
     if DATA_PATH.exists():
         df_source = DATA_PATH
         st.markdown(
-            '<div class="dataset-pill"><span>📄 dataset_final_harian_92hari.csv</span>'
-            '<span style="color:#16A34A;font-weight:700;">✓</span></div>',
+            '<div class="dataset-pill"><span>dataset_final_harian_92hari.csv</span>'
+            '<span style="color:#16A34A;font-weight:700;">Aktif</span></div>',
             unsafe_allow_html=True,
         )
     else:
@@ -650,17 +649,17 @@ with st.sidebar:
             st.stop()
         df_source = uploaded
         st.markdown(
-            f'<div class="dataset-pill"><span>📄 {uploaded.name}</span>'
-            '<span style="color:#16A34A;font-weight:700;">✓</span></div>',
+            f'<div class="dataset-pill"><span>{uploaded.name}</span>'
+            '<span style="color:#16A34A;font-weight:700;">Aktif</span></div>',
             unsafe_allow_html=True,
         )
 
-    if st.button("⚙️ Uji Validasi & CV", use_container_width=True):
+    if st.button("Uji Validasi & CV", use_container_width=True):
         st.session_state["run_cv"] = True
 
     st.markdown(
         "<div style='font-size:0.74rem;color:#64748B;margin-top:1.4rem;'>"
-        "Kelompok ADW — Sains Data SDT 5 (2026)"
+        "Kelompok ADW, Sains Data SDT 5 (2026)"
         "</div>",
         unsafe_allow_html=True,
     )
@@ -668,9 +667,9 @@ with st.sidebar:
 df = load_data(df_source)
 n_days = len(df)
 min_dt, max_dt = df["tanggal"].min(), df["tanggal"].max()
-periode_str = f"{tgl_id(min_dt)} – {tgl_id(max_dt)}"
+periode_str = f"{tgl_id(min_dt)}–{tgl_id(max_dt)}"
 
-# Metrik inti global untuk Tab 1 & Tab 4
+# Metrik inti global untuk Tab 1 dan Tab 4
 kurir_summary = pd.DataFrame(
     {
         "Kurir": KURIR_LIST,
@@ -683,7 +682,7 @@ tot_omz_all = float(df["omzet_juta"].sum())
 lion_share = float(kurir_summary.loc[kurir_summary["Kurir"] == "Lion", "Omzet_Jt"].iloc[0] / tot_omz_all * 100)
 wahana_share = float(kurir_summary.loc[kurir_summary["Kurir"] == "WAHANA", "Resi"].iloc[0] / tot_resi_all * 100)
 
-# Welch t-test Normal vs Payday (hari kerja tanpa Minggu & libur)
+# Welch t-test Normal vs Payday (hari kerja tanpa Minggu dan libur)
 kerja = df[(df["nama_hari_id"] != "Minggu") & (df["is_holiday"] == 0)]
 g_normal = kerja[kerja["is_payday"] == 0]["total_resi"]
 g_payday = kerja[kerja["is_payday"] == 1]["total_resi"]
@@ -695,7 +694,7 @@ df_dec = df[["tanggal", "nama_hari_id"]].copy()
 df_dec["seasonal"] = decomp.seasonal.values
 sunday_idx = float(df_dec.loc[df_dec["nama_hari_id"] == "Minggu", "seasonal"].mean())
 
-# Fit model global SARIMAX resi & SARIMA omzet
+# Fit model global SARIMAX resi dan SARIMA omzet
 X_full = df[["is_holiday", "is_payday"]].astype(float)
 model_resi_global = SARIMAX(df["total_resi"].astype(float), exog=X_full, order=(0, 0, 0), seasonal_order=(0, 1, 1, 7)).fit(disp=False)
 model_omz_global = SARIMAX(df["omzet_juta"].astype(float), order=(0, 0, 0), seasonal_order=(1, 1, 1, 7)).fit(disp=False)
@@ -714,19 +713,17 @@ fc_omz_g = model_omz_global.get_forecast(steps=horizon)
 pred_resi_g_sum = float(np.maximum(0, fc_resi_g.predicted_mean.values).sum())
 pred_omz_g_sum = float(np.maximum(0, fc_omz_g.predicted_mean.values).sum())
 
-# ── Navigasi 4 Tab Utama ───────────────────────────────────────────────────────
+# Navigasi tab
 tab1, tab2, tab3, tab4 = st.tabs(
     [
-        "📄 Deskripsi Data",
-        "📈 Uji Stasioner & Model",
-        "📊 Hasil & Uji Peramalan",
-        "🏅 Rekomendasi",
+        "Deskripsi Data",
+        "Uji Stasioner & Model",
+        "Hasil & Uji Peramalan",
+        "Rekomendasi",
     ]
 )
 
-# ==============================================================================
-# TAB 1: DESKRIPSI DATA
-# ==============================================================================
+# Tab 1: Deskripsi Data
 with tab1:
     st.markdown('<div class="page-title">Deskripsi Data</div>', unsafe_allow_html=True)
     st.markdown(f'<div class="page-sub">Multi-Kurir Solo · 5 Kurir · Data {n_days} Hari ({periode_str})</div>', unsafe_allow_html=True)
@@ -777,7 +774,7 @@ with tab1:
         chart3_fmt = lambda v: f"Rp {fmt_id(v, 1)} Rb"
         chart3_dec = 1
 
-    # Baris 1: 3 Kartu KPI Ringkas
+    # Baris 1: Kartu KPI
     c1, c2, c3 = st.columns(3)
     with c1:
         st.markdown(kpi_card_html(f"Total Resi ({n_days} Hr)", val_resi, badge_resi), unsafe_allow_html=True)
@@ -786,7 +783,7 @@ with tab1:
     with c3:
         st.markdown(kpi_card_html(lbl3, val_m3, badge_m3, bg="#EEF2F9", txt="#475569"), unsafe_allow_html=True)
 
-    # Baris 2: Grafik Tren Harian Besar & Detail (Sumbu X, Y, Rata-rata, Hover)
+    # Baris 2: Grafik Tren Harian
     st.markdown("<div style='height:0.85rem;'></div>", unsafe_allow_html=True)
     hdr_tl, hdr_tr = st.columns([2.2, 1.3])
     with hdr_tl:
@@ -801,11 +798,10 @@ with tab1:
     win_start = tgl_id(df_win["tanggal"].min())
     win_end = tgl_id(df_win["tanggal"].max())
     st.markdown(
-        f'<div class="section-sub">Menampilkan {win_n} hari terakhir ({win_start} – {win_end}) · Arahkan kursor untuk detail nilai harian</div>',
+        f'<div class="section-sub">{win_n} hari terakhir ({win_start}–{win_end})</div>',
         unsafe_allow_html=True,
     )
 
-    # Grafik Utama Full-Width: Total Resi Harian
     with st.container(border=True):
         st.markdown(f"**Tren Harian Jumlah Resi ({kurir_t1})**")
         fig_resi, stat_resi = build_trend_figure(
@@ -823,7 +819,6 @@ with tab1:
         st.markdown(f'<div class="chart-meta">{stat_resi}</div>', unsafe_allow_html=True)
         st.plotly_chart(fig_resi, use_container_width=True, key="chart_t1_resi")
 
-    # 2 Grafik Lebar Berdampingan: Omzet & Berat / Nilai per Resi
     col_t2, col_t3 = st.columns(2)
     with col_t2:
         with st.container(border=True):
@@ -951,9 +946,7 @@ with tab1:
         unsafe_allow_html=True,
     )
 
-# ==============================================================================
-# TAB 2: UJI STASIONER & MODEL
-# ==============================================================================
+# Tab 2: Uji Stasioner & Model
 with tab2:
     train_n = int(np.floor(0.8 * n_days))
     y_train = df["total_resi"].astype(float).iloc[:train_n]
@@ -974,7 +967,7 @@ with tab2:
         st_bg, st_tx = (GREEN_BG, GREEN_TXT) if adf_lvl[1] < 0.05 else (ROSE_BG, ROSE_TXT)
         st.markdown(
             f'<div class="delivo-card">'
-            f'  <div class="card-label"><strong>Uji ADF — Data Level</strong></div>'
+            f'  <div class="card-label"><strong>Uji ADF: Data Level</strong></div>'
             f'  <div class="card-value" style="font-size:1.55rem;">p = {fmt_id(adf_lvl[1], 4)} '
             f'    <span class="pill" style="background:{st_bg};color:{st_tx};vertical-align:middle;">{st_lbl}</span>'
             f'  </div>'
@@ -987,7 +980,7 @@ with tab2:
         st_bg2, st_tx2 = (GREEN_BG, GREEN_TXT) if adf_s7[1] < 0.05 else (ROSE_BG, ROSE_TXT)
         st.markdown(
             f'<div class="delivo-card">'
-            f'  <div class="card-label"><strong>Uji ADF — Diff Musiman (D=1, s=7)</strong></div>'
+            f'  <div class="card-label"><strong>Uji ADF: Diff Musiman (D=1, s=7)</strong></div>'
             f'  <div class="card-value" style="font-size:1.55rem;">p = {fmt_id(adf_s7[1], 4)} '
             f'    <span class="pill" style="background:{st_bg2};color:{st_tx2};vertical-align:middle;">{st_lbl2}</span>'
             f'  </div>'
@@ -1014,7 +1007,7 @@ with tab2:
         )
         st.dataframe(styled, use_container_width=True, hide_index=True)
 
-    # Uji Asumsi Residual Model Terbaik
+    # Uji asumsi residual model terbaik
     resid = pd.Series(best_res.resid).iloc[7:].dropna()
     sh_stat, sh_p = stats.shapiro(resid)
     lb_df = acorr_ljungbox(resid, lags=[7], return_df=True)
@@ -1051,9 +1044,7 @@ with tab2:
                 unsafe_allow_html=True,
             )
 
-# ==============================================================================
-# TAB 3: HASIL & UJI PERAMALAN
-# ==============================================================================
+# Tab 3: Hasil & Uji Peramalan
 with tab3:
     st.markdown('<div class="page-title">Hasil & Uji Peramalan</div>', unsafe_allow_html=True)
     st.markdown(
@@ -1107,7 +1098,7 @@ with tab3:
             st.markdown(f"**Ramalan Harian {horizon} Hari ke Depan**")
             st.caption(
                 f"Prediksi SARIMAX + is_holiday + is_payday · Interval kepercayaan 95% "
-                f"({tgl_id(future_dates[0])} – {tgl_id(future_dates[-1])})"
+                f"({tgl_id(future_dates[0])}–{tgl_id(future_dates[-1])})"
             )
         with hdr_r:
             mode = st.radio("Metrik", ["Resi", "Omzet"], horizontal=True, label_visibility="collapsed", key="toggle_metrik")
@@ -1202,7 +1193,7 @@ with tab3:
         st.plotly_chart(fig_fc, use_container_width=True)
 
     show_cv = st.session_state.get("run_cv", False)
-    with st.expander(f"📋 Hasil Uji Validasi 3-Fold Rolling CV ({kurir_t3})", expanded=show_cv):
+    with st.expander(f"Hasil Uji Validasi 3-Fold Rolling CV ({kurir_t3})", expanded=show_cv):
         st.dataframe(
             cv_df_active.style.format(
                 {
@@ -1216,7 +1207,7 @@ with tab3:
             hide_index=True,
         )
 
-    with st.expander(f"📅 Tabel Prediksi Harian ({tgl_id(future_dates[0])} – {tgl_id(future_dates[-1])})"):
+    with st.expander(f"Tabel Prediksi Harian ({tgl_id(future_dates[0])}–{tgl_id(future_dates[-1])})"):
         fc_table = pd.DataFrame(
             {
                 "Tanggal": [tgl_id(d) for d in future_dates],
@@ -1229,12 +1220,10 @@ with tab3:
         )
         st.dataframe(fc_table, use_container_width=True, hide_index=True)
 
-# ==============================================================================
-# TAB 4: REKOMENDASI
-# ==============================================================================
+# Tab 4: Rekomendasi
 with tab4:
     st.markdown('<div class="page-title">Rekomendasi</div>', unsafe_allow_html=True)
-    st.markdown('<div class="page-sub">Strategi Operasional & Kemitraan Kurir Berbasis Temuan Data Delivo Solo</div>', unsafe_allow_html=True)
+    st.markdown('<div class="page-sub">Tindak Lanjut Operasional & Kemitraan Kurir Delivo Solo</div>', unsafe_allow_html=True)
 
     lion_omz = float(kurir_summary.loc[kurir_summary["Kurir"] == "Lion", "Omzet_Jt"].iloc[0])
     lion_resi = int(kurir_summary.loc[kurir_summary["Kurir"] == "Lion", "Resi"].iloc[0])
@@ -1253,15 +1242,14 @@ with tab4:
         st.markdown(
             f'<div class="delivo-card">'
             f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
-            f'    <span style="font-size:1.1rem;">📦</span>'
+            f'    <div class="card-label" style="margin-bottom:0;"><strong>Fokus Kemitraan Kurir</strong></div>'
             f'    <span class="pill" style="background:{BLUE_BG};color:{BLUE_TXT};">Prioritas Tinggi</span>'
             f'  </div>'
-            f'  <div class="card-label"><strong>Fokus Kemitraan Kurir</strong></div>'
             f'  <div class="card-value">{fmt_id(lion_share, 1)}% omzet</div>'
-            f'  <div class="card-caption">• Lion: Rp {fmt_id(lion_omz, 2)} Jt ({fmt_id(lion_resi, 0)} resi)<br>'
-            f'  • WAHANA: {fmt_id(wahana_share, 1)}% volume ({fmt_id(wahana_resi, 0)} resi)</div>'
+            f'  <div class="card-caption">Lion: Rp {fmt_id(lion_omz, 2)} Jt ({fmt_id(lion_resi, 0)} resi)<br>'
+            f'  WAHANA: {fmt_id(wahana_share, 1)}% volume ({fmt_id(wahana_resi, 0)} resi)</div>'
             f'  <div class="action-note" style="background:{BLUE_BG};color:{BLUE_TXT};">'
-            f'    Prioritaskan SLA Lion & efisiensi paket ritel WAHANA.</div>'
+            f'    Prioritaskan SLA Lion dan efisiensi paket ritel WAHANA.</div>'
             f'</div>',
             unsafe_allow_html=True,
         )
@@ -1269,15 +1257,14 @@ with tab4:
         st.markdown(
             f'<div class="delivo-card">'
             f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
-            f'    <span style="font-size:1.1rem;">📅</span>'
+            f'    <div class="card-label" style="margin-bottom:0;"><strong>Operasional Hari Minggu</strong></div>'
             f'    <span class="pill" style="background:{ORANGE_BG};color:{ORANGE_TXT};">Efisiensi Biaya</span>'
             f'  </div>'
-            f'  <div class="card-label"><strong>Operasional Hari Minggu</strong></div>'
             f'  <div class="card-value">{fmt_id(sunday_idx, 1)} resi</div>'
-            f'  <div class="card-caption">• Indeks musiman Minggu: {fmt_id(sunday_idx, 2)} resi<br>'
-            f'  • Prediksi Minggu: ~{fmt_id(sun_avg, 1)} resi/hari</div>'
+            f'  <div class="card-caption">Indeks musiman Minggu: {fmt_id(sunday_idx, 2)} resi<br>'
+            f'  Prediksi Minggu: ~{fmt_id(sun_avg, 1)} resi/hari</div>'
             f'  <div class="action-note" style="background:{ORANGE_BG};color:{ORANGE_TXT};">'
-            f'    Terapkan shift minimal / skeletal staff tiap Minggu.</div>'
+            f'    Terapkan shift minimal pada hari Minggu.</div>'
             f'</div>',
             unsafe_allow_html=True,
         )
@@ -1288,15 +1275,14 @@ with tab4:
         st.markdown(
             f'<div class="delivo-card">'
             f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
-            f'    <span style="font-size:1.1rem;">🏷️</span>'
+            f'    <div class="card-label" style="margin-bottom:0;"><strong>Strategi Masa Payday</strong></div>'
             f'    <span class="pill" style="background:{TEAL_BG};color:{TEAL_TXT};">Peluang Promo</span>'
             f'  </div>'
-            f'  <div class="card-label"><strong>Strategi Masa Payday</strong></div>'
             f'  <div class="card-value">{fmt_id(p_pay, 1)} resi/hr</div>'
-            f'  <div class="card-caption">• Tgl 25–2 lebih sepi ({fmt_id(g_payday.mean(), 2)} vs {fmt_id(g_normal.mean(), 2)} resi)<br>'
-            f'  • Uji t: p = {fmt_id(t_pval, 3)} · SARIMAX: p = {fmt_id(pv_pay, 3)}</div>'
+            f'  <div class="card-caption">Tgl 25–2 lebih sepi ({fmt_id(g_payday.mean(), 2)} vs {fmt_id(g_normal.mean(), 2)} resi)<br>'
+            f'  Uji t: p = {fmt_id(t_pval, 3)} · SARIMAX: p = {fmt_id(pv_pay, 3)}</div>'
             f'  <div class="action-note" style="background:{TEAL_BG};color:{TEAL_TXT};">'
-            f'    Buat promo diskon / bundling UMKM tgl 25–2.</div>'
+            f'    Jalankan promo diskon atau bundling UMKM pada tgl 25–2.</div>'
             f'</div>',
             unsafe_allow_html=True,
         )
@@ -1305,22 +1291,21 @@ with tab4:
         st.markdown(
             f'<div class="delivo-card">'
             f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
-            f'    <span style="font-size:1.1rem;">⚠️</span>'
+            f'    <div class="card-label" style="margin-bottom:0;"><strong>Hari Libur Nasional</strong></div>'
             f'    <span class="pill" style="background:{ROSE_BG};color:{ROSE_TXT};">Mitigasi Risiko</span>'
             f'  </div>'
-            f'  <div class="card-label"><strong>Hari Libur Nasional</strong></div>'
             f'  <div class="card-value">{fmt_id(p_hol, 1)} resi</div>'
-            f'  <div class="card-caption">• Efek eksogen signifikan (p {pv_hol_str})<br>'
-            f'  • Berdampak besar pada antrean pickup</div>'
+            f'  <div class="card-caption">Efek eksogen signifikan (p {pv_hol_str})<br>'
+            f'  Koefisien is_holiday: {fmt_id(p_hol, 1)} resi/hari</div>'
             f'  <div class="action-note" style="background:{ROSE_BG};color:{ROSE_TXT};">'
-            f'    Tunda pickup massal & jadwalkan pemeliharaan.</div>'
+            f'    Tunda pickup massal dan jadwalkan pemeliharaan saat hari libur.</div>'
             f'</div>',
             unsafe_allow_html=True,
         )
 
     st.markdown(
         f'<div class="info-banner" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.6rem;margin-top:0.9rem;">'
-        f'  <strong>Ringkasan Proyeksi ({tgl_id(future_dates[0])} – {tgl_id(future_dates[-1])})</strong>'
+        f'  <strong>Ringkasan Proyeksi ({tgl_id(future_dates[0])}–{tgl_id(future_dates[-1])})</strong>'
         f'  <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">'
         f'    <span class="pill" style="background:{BLUE_BG};color:{BLUE_TXT};">Volume: {fmt_id(pred_resi_g_sum, 1)} resi</span>'
         f'    <span class="pill" style="background:{TEAL_BG};color:{TEAL_TXT};">Omzet: Rp {fmt_id(pred_omz_g_sum, 2)} Jt</span>'
