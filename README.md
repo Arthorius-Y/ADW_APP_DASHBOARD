@@ -4,6 +4,8 @@
 
 Dashboard Streamlit untuk analisis deskriptif, pengujian stasioneritas, pemodelan `SARIMA(0,0,0)(0,1,1)7`, evaluasi data uji 20%, dan peramalan volume resi harian 5 mitra ekspedisi Delivo Solo (Lion, WAHANA, JNE, JNT, TIKI).
 
+**Dashboard Langsung:** [Buka Dashboard Delivo (Streamlit)](https://adwappdashboard-keb9rgcpwkwmxe5tq9khlt.streamlit.app/)
+
 ## Fitur Utama
 
 - **Deskripsi Data**: Ringkasan KPI (total resi, rata-rata harian, simpangan baku, CV, rentang harian), tren harian volume resi dengan filter ekspedisi dan rentang waktu, kontribusi volume per ekspedisi, serta pola mingguan.
