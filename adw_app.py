@@ -22,6 +22,7 @@ st.set_page_config(
 NAVY = "#1A1F5C"
 ROYAL = "#282F8E"
 ORANGE = "#E0823E"
+SLATE = "#64748B"
 BG_MAIN = "#FAFBFD"
 BG_SIDEBAR = "#F1F4FB"
 BORDER = "#DDE3F0"
@@ -94,17 +95,17 @@ st.markdown(
     div[data-baseweb="tab-border"] {{
         background-color: {BORDER} !important;
     }}
-    /* 4. Filter Kurir (st.segmented_control) -> Pill Biru Delivo */
+    /* 4. Filter Kurir & Rentang Waktu (st.segmented_control) -> Pill Biru Delivo */
     div[data-testid="stButtonGroup"],
     div[data-baseweb="button-group"] {{
         display: inline-flex !important;
-        flex-wrap: wrap !important;
-        gap: 0.25rem !important;
+        flex-wrap: nowrap !important;
+        gap: 0.2rem !important;
         background: #FFFFFF !important;
         border: 1px solid {BORDER} !important;
         border-radius: 999px !important;
-        padding: 0.22rem !important;
-        margin-bottom: 0.55rem !important;
+        padding: 0.2rem !important;
+        margin-bottom: 0.45rem !important;
     }}
     div[data-testid="stButtonGroup"] button,
     div[data-baseweb="button-group"] button {{
@@ -113,10 +114,11 @@ st.markdown(
         background: transparent !important;
         color: #475569 !important;
         font-family: 'Inter', sans-serif !important;
-        font-size: 0.85rem !important;
+        font-size: 0.84rem !important;
         font-weight: 500 !important;
-        padding: 0.3rem 0.9rem !important;
-        min-height: 2rem !important;
+        padding: 0.28rem 0.85rem !important;
+        min-height: 1.95rem !important;
+        white-space: nowrap !important;
         box-shadow: none !important;
         transition: all 0.15s ease;
     }}
@@ -141,18 +143,11 @@ st.markdown(
         color: {ROYAL} !important;
         font-weight: 600 !important;
     }}
-    /* 5. Kartu Kontainer Streamlit (membungkus teks + sparkline menyatu) */
+    /* 5. Kartu Kontainer Streamlit */
     div[data-testid="stVerticalBlockBorderWrapper"] {{
         background-color: #FFFFFF !important;
         border: 1px solid {BORDER} !important;
         border-radius: 14px !important;
-    }}
-    div[class*="st-key-kpi_"] {{
-        background-color: #FFFFFF;
-        border-radius: 14px;
-    }}
-    div[class*="st-key-kpi_"] [data-testid="stVerticalBlock"] {{
-        gap: 0.35rem !important;
     }}
     /* Judul Halaman */
     .page-title {{
@@ -167,16 +162,24 @@ st.markdown(
         color: {MUTED};
         margin-bottom: 0.95rem;
     }}
-    /* Kartu Putih (untuk kartu tanpa sparkline di Tab 2 & Tab 4) */
+    .section-title {{
+        font-size: 1.08rem;
+        font-weight: 700;
+        color: {NAVY};
+        margin: 0.15rem 0 0.05rem 0;
+    }}
+    .section-sub {{
+        font-size: 0.82rem;
+        color: {MUTED};
+        margin-bottom: 0.25rem;
+    }}
+    /* Kartu Putih */
     .delivo-card {{
         background: #FFFFFF;
         border: 1px solid {BORDER};
         border-radius: 14px;
-        padding: 1rem 1.15rem;
+        padding: 1rem 1.2rem;
         height: 100%;
-    }}
-    .kpi-inner {{
-        padding: 0.15rem 0.1rem 0 0.1rem;
     }}
     .card-label {{
         font-size: 0.82rem;
@@ -185,20 +188,25 @@ st.markdown(
         margin-bottom: 0.35rem;
     }}
     .card-value {{
-        font-size: 1.75rem;
+        font-size: 1.8rem;
         font-weight: 700;
         color: {NAVY};
         line-height: 1.15;
-        margin-bottom: 0.45rem;
+        margin-bottom: 0.5rem;
     }}
     .card-caption {{
         font-size: 0.79rem;
         color: {MUTED};
         margin-top: 0.35rem;
     }}
+    .chart-meta {{
+        font-size: 0.78rem;
+        color: {MUTED};
+        margin: -0.15rem 0 0.25rem 0;
+    }}
     .pill {{
         display: inline-block;
-        padding: 0.18rem 0.6rem;
+        padding: 0.2rem 0.65rem;
         border-radius: 999px;
         font-size: 0.74rem;
         font-weight: 600;
@@ -251,10 +259,48 @@ st.markdown(
 )
 
 
-# ── Helper Format Angka Indonesia ──────────────────────────────────────────────
+# ── Konstanta Hari & Bulan Indonesia (Bebas Masalah Locale OS) ─────────────────
+HARI_ID = {
+    0: "Senin", 1: "Selasa", 2: "Rabu", 3: "Kamis",
+    4: "Jumat", 5: "Sabtu", 6: "Minggu",
+}
+HARI_SHORT = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
+BULAN_ID = {
+    1: "Jan", 2: "Feb", 3: "Mar", 4: "Apr", 5: "Mei", 6: "Jun",
+    7: "Jul", 8: "Agt", 9: "Sep", 10: "Okt", 11: "Nov", 12: "Des",
+}
+KURIR_LIST = ["Lion", "WAHANA", "JNE", "JNT", "TIKI"]
+
+
+# ── Helper Format & Grafik ─────────────────────────────────────────────────────
 def fmt_id(value: float, decimals: int = 2) -> str:
     s = f"{value:,.{decimals}f}"
     return s.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def tgl_id(dt: pd.Timestamp) -> str:
+    return f"{dt.day} {BULAN_ID[dt.month]} {dt.year}"
+
+
+def tgl_short(dt: pd.Timestamp) -> str:
+    return f"{dt.day} {BULAN_ID[dt.month]}"
+
+
+def build_tick_subset(dt_series: pd.Series, max_ticks: int = 10):
+    """Menentukan titik label sumbu X yang merata dan tidak bertumpuk."""
+    n = len(dt_series)
+    if n == 0:
+        return [], []
+    step = max(1, int(np.ceil(n / max_ticks)))
+    idxs = list(range(0, n, step))
+    if (n - 1) not in idxs:
+        if len(idxs) >= 2 and (n - 1 - idxs[-1]) < step:
+            idxs[-1] = n - 1
+        else:
+            idxs.append(n - 1)
+    tickvals = [dt_series.iloc[i] for i in idxs]
+    ticktext = [tgl_short(dt_series.iloc[i]) for i in idxs]
+    return tickvals, ticktext
 
 
 def kpi_card_html(label: str, value: str, badge_text: str, bg=BLUE_BG, txt=BLUE_TXT) -> str:
@@ -267,67 +313,149 @@ def kpi_card_html(label: str, value: str, badge_text: str, bg=BLUE_BG, txt=BLUE_
     )
 
 
-def render_kpi_with_sparkline(
-    card_id: str,
-    label: str,
-    value: str,
-    badge_text: str,
-    values: pd.Series,
+def build_trend_figure(
+    df_plot: pd.DataFrame,
+    y_series: pd.Series,
+    y_title: str,
+    unit_fmt_fn,
+    avg_fmt_fn=None,
     kind: str = "area",
     color: str = ROYAL,
-    bg: str = BLUE_BG,
-    txt: str = BLUE_TXT,
-) -> None:
-    """Kartu KPI utuh: label, angka, badge, dan sparkline di dalam satu border."""
-    with st.container(border=True, key=f"kpi_{card_id}"):
-        st.markdown(
-            f'<div class="kpi-inner">'
-            f'  <div class="card-label">{label}</div>'
-            f'  <div class="card-value">{value}</div>'
-            f'  <span class="pill" style="background:{bg};color:{txt};">{badge_text}</span>'
-            f'</div>',
-            unsafe_allow_html=True,
-        )
-        clean_vals = pd.to_numeric(values, errors="coerce").dropna()
-        fig = go.Figure()
-        fill_color = "rgba(40,47,142,0.14)" if color == ROYAL else "rgba(100,116,139,0.16)"
-        if kind == "bar":
-            fig.add_trace(
-                go.Bar(
-                    y=clean_vals,
-                    marker_color=color,
-                    marker_line_width=0,
-                    hovertemplate="%{y:,.1f}<extra></extra>",
-                )
+    decimals: int = 1,
+    height: int = 290,
+    max_ticks: int = 10,
+) -> tuple[go.Figure, str]:
+    """Grafik tren harian detail dengan sumbu X/Y, garis rata-rata, dan hover Indonesia."""
+    df_p = df_plot.reset_index(drop=True)
+    y_clean = pd.to_numeric(y_series, errors="coerce").reset_index(drop=True)
+    valid = y_clean.notna()
+    n_pts = len(df_p)
+    show_markers = n_pts <= 31
+    show_bar_labels = n_pts <= 20
+
+    tickvals, ticktext = build_tick_subset(df_p["tanggal"], max_ticks=max_ticks)
+    tgl_labels = [f"{r.nama_hari_id}, {tgl_id(r.tanggal)}" for r in df_p.itertuples()]
+    val_labels = ["-" if pd.isna(v) else unit_fmt_fn(float(v)) for v in y_clean]
+    custom = list(zip(tgl_labels, val_labels))
+
+    fig = go.Figure()
+    if kind == "bar":
+        is_sunday = df_p["nama_hari_id"].values == "Minggu"
+        bar_colors = [ORANGE if sun else color for sun in is_sunday]
+        fig.add_trace(
+            go.Bar(
+                x=df_p["tanggal"],
+                y=y_clean,
+                marker_color=bar_colors,
+                marker_line_width=0,
+                text=["" if (not show_bar_labels or pd.isna(v)) else fmt_id(float(v), 0) for v in y_clean],
+                textposition="outside",
+                textfont=dict(size=10, color=NAVY),
+                customdata=custom,
+                hovertemplate="<b>%{customdata[0]}</b><br>" + y_title + ": %{customdata[1]}<extra></extra>",
+                showlegend=False,
             )
-        else:
+        )
+        # Item legenda warna hari normal vs Minggu
+        fig.add_trace(go.Bar(x=[None], y=[None], marker_color=color, name="Sen–Sab"))
+        fig.add_trace(go.Bar(x=[None], y=[None], marker_color=ORANGE, name="Minggu"))
+    else:
+        fill_color = "rgba(40,47,142,0.12)" if color == ROYAL else "rgba(100,116,139,0.14)"
+        fig.add_trace(
+            go.Scatter(
+                x=df_p["tanggal"],
+                y=y_clean,
+                mode="lines+markers" if show_markers else "lines",
+                line=dict(color=color, width=2.2, shape="linear"),
+                marker=dict(size=6, color="#FFFFFF", line=dict(color=color, width=2)),
+                fill="tozeroy",
+                fillcolor=fill_color,
+                connectgaps=False,
+                customdata=custom,
+                hovertemplate="<b>%{customdata[0]}</b><br>" + y_title + ": %{customdata[1]}<extra></extra>",
+                showlegend=False,
+            )
+        )
+
+    if valid.any():
+        avg_val = float(y_clean[valid].mean())
+        idx_max = int(y_clean[valid].idxmax())
+        idx_min = int(y_clean[valid].idxmin())
+        val_max = float(y_clean.iloc[idx_max])
+        val_min = float(y_clean.iloc[idx_min])
+        dt_max = tgl_short(df_p["tanggal"].iloc[idx_max])
+        dt_min = tgl_short(df_p["tanggal"].iloc[idx_min])
+
+        avg_fmt = avg_fmt_fn if avg_fmt_fn is not None else unit_fmt_fn
+        stats_line = (
+            f"Rata-rata: {avg_fmt(avg_val)} · "
+            f"Maks: {unit_fmt_fn(val_max)} ({dt_max}) · "
+            f"Min: {unit_fmt_fn(val_min)} ({dt_min})"
+        )
+
+        fig.add_hline(
+            y=avg_val,
+            line_dash="dash",
+            line_color=SLATE if kind == "bar" else ORANGE,
+            line_width=1.4,
+            annotation_text=f"Rata-rata: {fmt_id(avg_val, decimals)}",
+            annotation_position="top right",
+            annotation_font=dict(size=10, color="#475569"),
+            annotation_bgcolor="rgba(255,255,255,0.88)",
+        )
+        if kind != "bar":
             fig.add_trace(
                 go.Scatter(
-                    y=clean_vals,
-                    mode="lines",
-                    line=dict(color=color, width=2, shape="spline", smoothing=0.9),
-                    fill="tozeroy",
-                    fillcolor=fill_color,
-                    hovertemplate="%{y:,.1f}<extra></extra>",
+                    x=[df_p["tanggal"].iloc[idx_max]],
+                    y=[val_max],
+                    mode="markers",
+                    marker=dict(size=9, color=ORANGE, line=dict(color="#FFFFFF", width=2)),
+                    hoverinfo="skip",
+                    showlegend=False,
                 )
             )
-        y_max = float(clean_vals.max()) * 1.18 if len(clean_vals) > 0 and float(clean_vals.max()) > 0 else 1.0
-        fig.update_layout(
-            height=56,
-            margin=dict(l=0, r=0, t=6, b=2),
-            bargap=0.35,
-            xaxis=dict(visible=False, fixedrange=True),
-            yaxis=dict(visible=False, fixedrange=True, range=[0, y_max]),
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            showlegend=False,
-        )
-        st.plotly_chart(
-            fig,
-            use_container_width=True,
-            config={"displayModeBar": False},
-            key=f"spark_{card_id}",
-        )
+        y_top = val_max * (1.28 if show_bar_labels else 1.24)
+    else:
+        stats_line = "Data tidak tersedia untuk rentang ini."
+        y_top = 1.0
+
+    fig.update_layout(
+        height=height,
+        margin=dict(l=12, r=18, t=30 if kind == "bar" else 16, b=12),
+        bargap=0.28,
+        separators=",.",
+        paper_bgcolor="#FFFFFF",
+        plot_bgcolor="#FFFFFF",
+        font=dict(family="Inter, sans-serif", color=NAVY, size=11),
+        xaxis=dict(
+            title=dict(text="Tanggal", font=dict(size=12, color="#475569")),
+            tickvals=tickvals,
+            ticktext=ticktext,
+            tickfont=dict(size=11, color="#475569"),
+            showline=True,
+            linecolor="#CBD5E1",
+            linewidth=1,
+            showgrid=False,
+            ticks="outside",
+            tickcolor="#CBD5E1",
+        ),
+        yaxis=dict(
+            title=dict(text=y_title, font=dict(size=12, color="#475569")),
+            tickfont=dict(size=11, color="#475569"),
+            showline=True,
+            linecolor="#CBD5E1",
+            linewidth=1,
+            gridcolor="#EEF2F9",
+            range=[0, max(y_top, 1.0)],
+            ticks="outside",
+            tickcolor="#CBD5E1",
+            zeroline=True,
+            zerolinecolor="#CBD5E1",
+        ),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=11)),
+        hovermode="x unified",
+    )
+    return fig, stats_line
 
 
 def courier_selector(key_suffix: str) -> str:
@@ -351,21 +479,32 @@ def courier_selector(key_suffix: str) -> str:
     )
 
 
-# ── Konstanta Hari & Bulan Indonesia (Bebas Masalah Locale OS) ─────────────────
-HARI_ID = {
-    0: "Senin", 1: "Selasa", 2: "Rabu", 3: "Kamis",
-    4: "Jumat", 5: "Sabtu", 6: "Minggu",
-}
-HARI_SHORT = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
-BULAN_ID = {
-    1: "Jan", 2: "Feb", 3: "Mar", 4: "Apr", 5: "Mei", 6: "Jun",
-    7: "Jul", 8: "Agt", 9: "Sep", 10: "Okt", 11: "Nov", 12: "Des",
-}
-KURIR_LIST = ["Lion", "WAHANA", "JNE", "JNT", "TIKI"]
-
-
-def tgl_id(dt: pd.Timestamp) -> str:
-    return f"{dt.day} {BULAN_ID[dt.month]} {dt.year}"
+def range_selector(n_days: int, key_suffix: str) -> int:
+    lbl_all = f"Semua ({n_days} Hr)"
+    options = ["20 Hari", "30 Hari", lbl_all]
+    if hasattr(st, "segmented_control"):
+        selected = st.segmented_control(
+            "Rentang waktu",
+            options,
+            default="20 Hari",
+            label_visibility="collapsed",
+            key=f"rng_{key_suffix}",
+        )
+        choice = selected if selected else "20 Hari"
+    else:
+        choice = st.radio(
+            "Rentang waktu",
+            options,
+            index=0,
+            horizontal=True,
+            label_visibility="collapsed",
+            key=f"rng_rad_{key_suffix}",
+        )
+    if choice == "20 Hari":
+        return min(20, n_days)
+    if choice == "30 Hari":
+        return min(30, n_days)
+    return n_days
 
 
 # ── Load Dataset ───────────────────────────────────────────────────────────────
@@ -603,14 +742,18 @@ with tab1:
         val_omz = f"Rp {fmt_id(s_omz.sum(), 2)} Jt"
         badge_omz = f"Lion {fmt_id(lion_share, 1)}%"
         if "total_berat_kg" in df.columns:
-            s_berat = df["total_berat_kg"].astype(float)
-            val_berat = f"{fmt_id(s_berat.mean(), 1)} kg/hr"
-            badge_berat = f"Median {fmt_id(s_berat.median(), 1)} kg/hr"
+            s_m3 = df["total_berat_kg"].astype(float)
+            val_m3 = f"{fmt_id(s_m3.mean(), 1)} kg/hr"
+            badge_m3 = f"Median {fmt_id(s_m3.median(), 1)} kg/hr"
         else:
-            s_berat = s_resi
-            val_berat = "-"
-            badge_berat = "Data berat tidak tersedia"
+            s_m3 = pd.Series(np.nan, index=df.index)
+            val_m3 = "-"
+            badge_m3 = "Data berat tidak tersedia"
         lbl3 = "Rata-rata Berat"
+        chart3_title = "Tren Harian Berat Kiriman"
+        chart3_y = "Berat (kg)"
+        chart3_fmt = lambda v: f"{fmt_id(v, 1)} kg"
+        chart3_dec = 1
     else:
         s_resi = df[f"resi_{kurir_t1}"].astype(float)
         s_omz = df[f"omzet_{kurir_t1}"].astype(float) / 1e6
@@ -619,18 +762,102 @@ with tab1:
         val_omz = f"Rp {fmt_id(s_omz.sum(), 2)} Jt"
         badge_omz = f"Porsi {fmt_id(s_omz.sum() / tot_omz_all * 100, 1)}%"
         avg_per_resi = (s_omz.sum() * 1e6 / s_resi.sum()) if s_resi.sum() > 0 else 0.0
-        val_berat = f"Rp {fmt_id(avg_per_resi / 1000, 1)} Rb"
-        badge_berat = "Rata-rata omzet/resi"
-        s_berat = s_omz
+        val_m3 = f"Rp {fmt_id(avg_per_resi / 1000, 1)} Rb"
+        badge_m3 = "Rata-rata omzet/resi"
+        s_m3_arr = np.divide(
+            s_omz.to_numpy() * 1e6,
+            s_resi.to_numpy(),
+            out=np.full(len(s_resi), np.nan, dtype=float),
+            where=s_resi.to_numpy() > 0,
+        ) / 1000.0
+        s_m3 = pd.Series(s_m3_arr, index=df.index)
         lbl3 = "Nilai per Resi"
+        chart3_title = f"Tren Harian Nilai per Resi ({kurir_t1})"
+        chart3_y = "Omzet / Resi (Rp Rb)"
+        chart3_fmt = lambda v: f"Rp {fmt_id(v, 1)} Rb"
+        chart3_dec = 1
 
+    # Baris 1: 3 Kartu KPI Ringkas
     c1, c2, c3 = st.columns(3)
     with c1:
-        render_kpi_with_sparkline("t1_resi", f"Total Resi ({n_days} Hr)", val_resi, badge_resi, s_resi.tail(20), kind="bar", color=ROYAL)
+        st.markdown(kpi_card_html(f"Total Resi ({n_days} Hr)", val_resi, badge_resi), unsafe_allow_html=True)
     with c2:
-        render_kpi_with_sparkline("t1_omz", f"Total Omzet ({n_days} Hr)", val_omz, badge_omz, s_omz.tail(20), kind="area", color=ROYAL)
+        st.markdown(kpi_card_html(f"Total Omzet ({n_days} Hr)", val_omz, badge_omz), unsafe_allow_html=True)
     with c3:
-        render_kpi_with_sparkline("t1_berat", lbl3, val_berat, badge_berat, s_berat.tail(20), kind="area", color="#64748B", bg="#EEF2F9", txt="#475569")
+        st.markdown(kpi_card_html(lbl3, val_m3, badge_m3, bg="#EEF2F9", txt="#475569"), unsafe_allow_html=True)
+
+    # Baris 2: Grafik Tren Harian Besar & Detail (Sumbu X, Y, Rata-rata, Hover)
+    st.markdown("<div style='height:0.85rem;'></div>", unsafe_allow_html=True)
+    hdr_tl, hdr_tr = st.columns([2.2, 1.3])
+    with hdr_tl:
+        st.markdown(
+            f'<div class="section-title">Tren Harian ({kurir_t1})</div>',
+            unsafe_allow_html=True,
+        )
+    with hdr_tr:
+        win_n = range_selector(n_days, "t1")
+
+    df_win = df.tail(win_n)
+    win_start = tgl_id(df_win["tanggal"].min())
+    win_end = tgl_id(df_win["tanggal"].max())
+    st.markdown(
+        f'<div class="section-sub">Menampilkan {win_n} hari terakhir ({win_start} – {win_end}) · Arahkan kursor untuk detail nilai harian</div>',
+        unsafe_allow_html=True,
+    )
+
+    # Grafik Utama Full-Width: Total Resi Harian
+    with st.container(border=True):
+        st.markdown(f"**Tren Harian Jumlah Resi ({kurir_t1})**")
+        fig_resi, stat_resi = build_trend_figure(
+            df_win,
+            s_resi.tail(win_n),
+            y_title="Jumlah Resi",
+            unit_fmt_fn=lambda v: f"{fmt_id(v, 0)} resi",
+            avg_fmt_fn=lambda v: f"{fmt_id(v, 1)} resi",
+            kind="bar",
+            color=ROYAL,
+            decimals=1,
+            height=300,
+            max_ticks=12 if win_n <= 30 else 10,
+        )
+        st.markdown(f'<div class="chart-meta">{stat_resi}</div>', unsafe_allow_html=True)
+        st.plotly_chart(fig_resi, use_container_width=True, key="chart_t1_resi")
+
+    # 2 Grafik Lebar Berdampingan: Omzet & Berat / Nilai per Resi
+    col_t2, col_t3 = st.columns(2)
+    with col_t2:
+        with st.container(border=True):
+            st.markdown(f"**Tren Harian Omzet ({kurir_t1})**")
+            fig_omz, stat_omz = build_trend_figure(
+                df_win,
+                s_omz.tail(win_n),
+                y_title="Omzet (Rp Juta)",
+                unit_fmt_fn=lambda v: f"Rp {fmt_id(v, 2)} Jt",
+                kind="area",
+                color=ROYAL,
+                decimals=2,
+                height=290,
+                max_ticks=6,
+            )
+            st.markdown(f'<div class="chart-meta">{stat_omz}</div>', unsafe_allow_html=True)
+            st.plotly_chart(fig_omz, use_container_width=True, key="chart_t1_omz")
+
+    with col_t3:
+        with st.container(border=True):
+            st.markdown(f"**{chart3_title}**")
+            fig_m3, stat_m3 = build_trend_figure(
+                df_win,
+                s_m3.tail(win_n),
+                y_title=chart3_y,
+                unit_fmt_fn=chart3_fmt,
+                kind="area",
+                color=SLATE,
+                decimals=chart3_dec,
+                height=290,
+                max_ticks=6,
+            )
+            st.markdown(f'<div class="chart-meta">{stat_m3}</div>', unsafe_allow_html=True)
+            st.plotly_chart(fig_m3, use_container_width=True, key="chart_t1_m3")
 
     st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
     col_l, col_r = st.columns(2)
@@ -665,17 +892,21 @@ with tab1:
             )
             fig_bar.update_layout(
                 barmode="group",
-                height=310,
-                margin=dict(l=10, r=10, t=20, b=10),
+                height=330,
+                margin=dict(l=10, r=10, t=22, b=10),
+                separators=",.",
                 paper_bgcolor="#FFFFFF",
                 plot_bgcolor="#FFFFFF",
                 font=dict(family="Inter, sans-serif", color=NAVY),
-                yaxis=dict(title=dict(text="Resi", font=dict(color=ROYAL)), gridcolor="#EEF2F9"),
+                xaxis=dict(title="Kurir", showline=True, linecolor="#CBD5E1"),
+                yaxis=dict(title=dict(text="Resi", font=dict(color=ROYAL)), gridcolor="#EEF2F9", showline=True, linecolor="#CBD5E1"),
                 yaxis2=dict(
                     title=dict(text="Omzet (Rp Jt)", font=dict(color=ORANGE)),
                     overlaying="y",
                     side="right",
                     showgrid=False,
+                    showline=True,
+                    linecolor="#CBD5E1",
                 ),
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
             )
@@ -698,12 +929,14 @@ with tab1:
                     )
                 )
             fig_box.update_layout(
-                height=310,
-                margin=dict(l=10, r=10, t=20, b=10),
+                height=330,
+                margin=dict(l=10, r=10, t=22, b=10),
+                separators=",.",
                 paper_bgcolor="#FFFFFF",
                 plot_bgcolor="#FFFFFF",
                 font=dict(family="Inter, sans-serif", color=NAVY),
-                yaxis=dict(title="Resi/Hari", gridcolor="#EEF2F9"),
+                xaxis=dict(title="Hari", showline=True, linecolor="#CBD5E1"),
+                yaxis=dict(title="Resi / Hari", gridcolor="#EEF2F9", showline=True, linecolor="#CBD5E1"),
                 showlegend=False,
             )
             st.plotly_chart(fig_box, use_container_width=True)
@@ -861,11 +1094,11 @@ with tab3:
 
     k1, k2, k3 = st.columns(3)
     with k1:
-        render_kpi_with_sparkline("t3_resi", f"Proyeksi Resi ({horizon} Hr)", fmt_id(r_mean.sum(), 1), badge_wape, pd.Series(r_mean), kind="bar", color=ROYAL)
+        st.markdown(kpi_card_html(f"Proyeksi Resi ({horizon} Hr)", fmt_id(r_mean.sum(), 1), badge_wape), unsafe_allow_html=True)
     with k2:
-        render_kpi_with_sparkline("t3_omz", f"Proyeksi Omzet ({horizon} Hr)", f"Rp {fmt_id(o_mean.sum(), 2)} Jt", "SARIMA Omzet", pd.Series(o_mean), kind="area", color=ROYAL)
+        st.markdown(kpi_card_html(f"Proyeksi Omzet ({horizon} Hr)", f"Rp {fmt_id(o_mean.sum(), 2)} Jt", "SARIMA Omzet"), unsafe_allow_html=True)
     with k3:
-        render_kpi_with_sparkline("t3_hist", "Total Data Historis", f"{fmt_id(y_resi.sum(), 0)} resi", f"Rp {fmt_id(y_omz.sum(), 2)} Jt", y_resi.tail(20), kind="area", color="#64748B", bg="#EEF2F9", txt="#475569")
+        st.markdown(kpi_card_html("Total Data Historis", f"{fmt_id(y_resi.sum(), 0)} resi", f"Rp {fmt_id(y_omz.sum(), 2)} Jt", bg="#EEF2F9", txt="#475569"), unsafe_allow_html=True)
 
     st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
     with st.container(border=True):
@@ -889,6 +1122,9 @@ with tab3:
             avg_normal = float(y_omz[(df["nama_hari_id"] != "Minggu") & (df["is_holiday"] == 0) & (df["is_payday"] == 0)].mean())
             model_lbl = "Prediksi SARIMA Omzet"
 
+        all_dates_fc = pd.concat([df["tanggal"], pd.Series(future_dates)], ignore_index=True)
+        tv_fc, tt_fc = build_tick_subset(all_dates_fc, max_ticks=11)
+
         fig_fc = go.Figure()
         fig_fc.add_trace(
             go.Scatter(
@@ -911,8 +1147,9 @@ with tab3:
         fig_fc.add_trace(
             go.Scatter(
                 x=future_dates, y=f_vals,
-                mode="lines", name=model_lbl,
+                mode="lines+markers", name=model_lbl,
                 line=dict(color=ROYAL, width=2.4),
+                marker=dict(size=5, color="#FFFFFF", line=dict(color=ROYAL, width=1.8)),
             )
         )
         fig_fc.add_hline(
@@ -920,7 +1157,7 @@ with tab3:
             line_dash="dot",
             line_color=ORANGE,
             line_width=1.8,
-            annotation_text="Rata-rata normal",
+            annotation_text=f"Rata-rata normal: {fmt_id(avg_normal, 1 if mode == 'Resi' else 2)}",
             annotation_position="top left",
             annotation_font_color=ORANGE,
         )
@@ -932,16 +1169,33 @@ with tab3:
         )
         fig_fc.add_annotation(
             x=max_dt, y=1.02, yref="paper",
-            text=f"{max_dt.day} {BULAN_ID[max_dt.month]}",
+            text=tgl_short(max_dt),
             showarrow=False, font=dict(size=11, color=MUTED),
         )
         fig_fc.update_layout(
-            height=340,
-            margin=dict(l=10, r=10, t=28, b=10),
+            height=380,
+            margin=dict(l=12, r=16, t=30, b=12),
+            separators=",.",
             paper_bgcolor="#FFFFFF",
             plot_bgcolor="#FFFFFF",
             font=dict(family="Inter, sans-serif", color=NAVY),
-            yaxis=dict(title=y_title, gridcolor="#EEF2F9"),
+            xaxis=dict(
+                title=dict(text="Tanggal", font=dict(size=12, color="#475569")),
+                tickvals=tv_fc,
+                ticktext=tt_fc,
+                showline=True,
+                linecolor="#CBD5E1",
+                ticks="outside",
+                tickcolor="#CBD5E1",
+            ),
+            yaxis=dict(
+                title=dict(text=y_title, font=dict(size=12, color="#475569")),
+                gridcolor="#EEF2F9",
+                showline=True,
+                linecolor="#CBD5E1",
+                ticks="outside",
+                tickcolor="#CBD5E1",
+            ),
             legend=dict(orientation="h", yanchor="bottom", y=1.04, xanchor="left", x=0),
             hovermode="x unified",
         )
