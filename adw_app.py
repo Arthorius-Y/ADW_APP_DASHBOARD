@@ -421,13 +421,15 @@ def build_tick_subset(dt_series: pd.Series, max_ticks: int = 10):
 
 def segmented_or_radio(label: str, options: list[str], default: str, key: str) -> str:
     if hasattr(st, "segmented_control"):
-        sel = st.segmented_control(
-            label,
-            options,
-            default=default,
-            label_visibility="collapsed",
-            key=key,
-        )
+        kwargs = {
+            "label": label,
+            "options": options,
+            "label_visibility": "collapsed",
+            "key": key,
+        }
+        if key not in st.session_state:
+            kwargs["default"] = default
+        sel = st.segmented_control(**kwargs)
         return sel if sel in options else default
     idx = options.index(default) if default in options else 0
     return st.radio(
@@ -524,8 +526,8 @@ def load_data(file_source) -> pd.DataFrame:
     df = pd.read_csv(file_source)
     df["tanggal"] = pd.to_datetime(df["tanggal"])
     df = df.sort_values("tanggal").reset_index(drop=True)
-    df["nama_hari_id"] = df["tanggal"].dt.dayofweek.map(HARI_ID)
-    df["hari_singkat"] = df["tanggal"].dt.dayofweek.map(dict(enumerate(HARI_SHORT)))
+    df["nama_hari_id"] = df["tanggal"].dt.day_of_week.map(HARI_ID)
+    df["hari_singkat"] = df["tanggal"].dt.day_of_week.map(dict(enumerate(HARI_SHORT)))
     if "nama_bulan" not in df.columns:
         df["nama_bulan"] = df["tanggal"].dt.month.map(lambda m: BULAN_FULL.get(m, BULAN_ID[m]))
     return df
@@ -550,7 +552,7 @@ def fit_sarima_and_forecast(
     alpha: float,
 ) -> dict:
     y = pd.Series(y_values, dtype=float)
-    dates = pd.to_datetime(list(dates_iso))
+    dates = pd.Series(pd.to_datetime(list(dates_iso)))
 
     res = SARIMAX(
         y,
@@ -640,7 +642,7 @@ def run_3fold_rolling_cv(
 ) -> dict:
     """Validasi out-of-sample leak-free 3-fold rolling CV (21 hari uji: 10–30 Sep 2026)."""
     y = pd.Series(y_values, dtype=float)
-    dates = pd.to_datetime(list(dates_iso))
+    dates = pd.Series(pd.to_datetime(list(dates_iso)))
     total_n = len(y)
 
     preds_map: dict[str, list[float]] = {name: [] for name in SARIMA_CANDIDATES}
@@ -988,7 +990,7 @@ with hdr_l:
         unsafe_allow_html=True,
     )
 with hdr_r:
-    st.button("Reset default", on_click=reset_controls, use_container_width=True)
+    st.button("Reset default", on_click=reset_controls, width="stretch")
 
 segmented_or_radio("Mitra Ekspedisi", EKSPEDISI_OPTIONS, default=st.session_state["ekspedisi"], key="ekspedisi")
 
@@ -1019,10 +1021,10 @@ with tab_fc:
 
     idx_peak = int(np.argmax(pred_vals))
     idx_low = int(np.argmin(pred_vals))
-    peak_day = HARI_ID[fut_dates[idx_peak].dayofweek]
-    low_day = HARI_ID[fut_dates[idx_low].dayofweek]
+    peak_day = HARI_ID[fut_dates[idx_peak].day_of_week]
+    low_day = HARI_ID[fut_dates[idx_low].day_of_week]
     max_ci_hi = float(np.max(ci_hi))
-    max_ci_day = HARI_ID[fut_dates[int(np.argmax(ci_hi))].dayofweek]
+    max_ci_day = HARI_ID[fut_dates[int(np.argmax(ci_hi))].day_of_week]
 
     # 4 Kartu KPI dengan Sparkline
     k1, k2, k3, k4 = st.columns(4)
@@ -1080,7 +1082,7 @@ with tab_fc:
             )
             st.plotly_chart(
                 build_forecast_fan_chart(df, y_active, fit_res, cv_res, model_name, ci_level),
-                use_container_width=True,
+                width="stretch",
                 key="chart_main_forecast",
             )
 
@@ -1132,7 +1134,7 @@ with tab_fc:
         fc_tbl = pd.DataFrame(
             {
                 "Tanggal": [d.strftime("%Y-%m-%d") for d in fut_dates],
-                "Hari": [HARI_ID[d.dayofweek] for d in fut_dates],
+                "Hari": [HARI_ID[d.day_of_week] for d in fut_dates],
                 "Prediksi (Resi)": np.round(pred_vals, 1),
                 f"Batas Bawah CI {ci_level}": np.round(ci_lo, 1),
                 f"Batas Atas CI {ci_level}": np.round(ci_hi, 1),
@@ -1144,9 +1146,9 @@ with tab_fc:
                 fc_tbl.to_csv(index=False).encode("utf-8"),
                 file_name=f"proyeksi_sarima_{ekspedisi.lower().replace(' ', '_')}_{horizon}hari.csv",
                 mime="text/csv",
-                use_container_width=True,
+                width="stretch",
             )
-        st.dataframe(fc_tbl, use_container_width=True, hide_index=True)
+        st.dataframe(fc_tbl, width="stretch", hide_index=True)
 
 
 # ==============================================================================
@@ -1218,7 +1220,7 @@ with tab_desc:
                     "MoM (%)": monthly["MoM (%)"].map(lambda v: "-" if pd.isna(v) else f"{v:+.2f}%"),
                 }
             )
-            st.dataframe(monthly_disp, use_container_width=True, hide_index=True)
+            st.dataframe(monthly_disp, width="stretch", hide_index=True)
 
     with m_r:
         with st.container(border=True):
@@ -1227,7 +1229,7 @@ with tab_desc:
                 f'<div class="card-sub">Periode {periode_str} · Konsentrasi {fmt_id(top2_share, 2)}% pada WAHANA dan Lion</div>',
                 unsafe_allow_html=True,
             )
-            st.dataframe(eksp_summary, use_container_width=True, hide_index=True)
+            st.dataframe(eksp_summary, width="stretch", hide_index=True)
 
     st.markdown("<div style='height:0.55rem;'></div>", unsafe_allow_html=True)
 
@@ -1252,7 +1254,7 @@ with tab_desc:
             apply_editorial_layout(fig_ek, height=295, x_title="Total Resi")
             fig_ek.update_xaxes(range=[0, float(eksp_summary["Total Resi"].max()) * 1.38])
             fig_ek.update_layout(showlegend=False, hovermode="y")
-            st.plotly_chart(fig_ek, use_container_width=True, key="chart_g31_a")
+            st.plotly_chart(fig_ek, width="stretch", key="chart_g31_a")
 
     with g2:
         with st.container(border=True):
@@ -1283,7 +1285,7 @@ with tab_desc:
                 )
             )
             apply_editorial_layout(fig_box, height=295, y_title="Resi / Hari")
-            st.plotly_chart(fig_box, use_container_width=True, key="chart_g31_b")
+            st.plotly_chart(fig_box, width="stretch", key="chart_g31_b")
 
     with g3:
         with st.container(border=True):
@@ -1307,7 +1309,7 @@ with tab_desc:
             apply_editorial_layout(fig_seas, height=295, y_title="Efek Musiman (Resi)")
             y_pad = max(abs(min(s_by_day)), abs(max(s_by_day)), 5.0) * 1.25
             fig_seas.update_yaxes(range=[min(s_by_day) * 1.25 if min(s_by_day) < 0 else -5, max(s_by_day) * 1.35 + 4])
-            st.plotly_chart(fig_seas, use_container_width=True, key="chart_g31_c")
+            st.plotly_chart(fig_seas, width="stretch", key="chart_g31_c")
 
 
 # ==============================================================================
@@ -1361,21 +1363,21 @@ with tab_diag:
     with ac1:
         with st.container(border=True):
             st.markdown('<div class="card-title">(a) ACF Level (Lag 1–21)</div>', unsafe_allow_html=True)
-            st.plotly_chart(build_correlogram_fig(y_active, nlags=21, kind="acf", title_y="ACF"), use_container_width=True, key="chart_acf_lvl")
+            st.plotly_chart(build_correlogram_fig(y_active, nlags=21, kind="acf", title_y="ACF"), width="stretch", key="chart_acf_lvl")
     with ac2:
         with st.container(border=True):
             st.markdown('<div class="card-title">(b) PACF Level (Lag 1–21)</div>', unsafe_allow_html=True)
-            st.plotly_chart(build_correlogram_fig(y_active, nlags=21, kind="pacf", title_y="PACF"), use_container_width=True, key="chart_pacf_lvl")
+            st.plotly_chart(build_correlogram_fig(y_active, nlags=21, kind="pacf", title_y="PACF"), width="stretch", key="chart_pacf_lvl")
 
     ac3, ac4 = st.columns(2)
     with ac3:
         with st.container(border=True):
             st.markdown('<div class="card-title">(c) ACF Diff Musiman Lag 7 (Lag 1–14)</div>', unsafe_allow_html=True)
-            st.plotly_chart(build_correlogram_fig(y_diff7, nlags=14, kind="acf", title_y="ACF"), use_container_width=True, key="chart_acf_d7")
+            st.plotly_chart(build_correlogram_fig(y_diff7, nlags=14, kind="acf", title_y="ACF"), width="stretch", key="chart_acf_d7")
     with ac4:
         with st.container(border=True):
             st.markdown('<div class="card-title">(d) PACF Diff Musiman Lag 7 (Lag 1–14)</div>', unsafe_allow_html=True)
-            st.plotly_chart(build_correlogram_fig(y_diff7, nlags=14, kind="pacf", title_y="PACF"), use_container_width=True, key="chart_pacf_d7")
+            st.plotly_chart(build_correlogram_fig(y_diff7, nlags=14, kind="pacf", title_y="PACF"), width="stretch", key="chart_pacf_d7")
 
     st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
 
@@ -1402,7 +1404,7 @@ with tab_diag:
                         "CV WAPE (%)": lambda v: fmt_id(v, 2),
                     }
                 ),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
 
@@ -1419,7 +1421,7 @@ with tab_diag:
                         "p-value": lambda v: "< 0,0001" if v < 0.0001 else fmt_id(v, 4),
                     }
                 ),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
 
@@ -1465,7 +1467,7 @@ with tab_diag:
         with st.container(border=True):
             st.markdown(f'<div class="card-title">Uji Diagnostik Residual (n = {len(fit_res["resid"])}, Tabel 3.4)</div>', unsafe_allow_html=True)
             st.markdown('<div class="card-sub">Residual pasca-burn-in 7 hari awal</div>', unsafe_allow_html=True)
-            st.dataframe(diag_tbl, use_container_width=True, hide_index=True)
+            st.dataframe(diag_tbl, width="stretch", hide_index=True)
 
     with dg_r:
         with st.container(border=True):
@@ -1479,7 +1481,7 @@ with tab_diag:
                         "CV RMSE": lambda v: fmt_id(v, 2),
                     }
                 ),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
 
@@ -1500,7 +1502,7 @@ with tab_diag:
             )
             fig_res.add_hline(y=0, line_dash="dash", line_color=MUTED, line_width=1.2)
             apply_editorial_layout(fig_res, height=245, y_title="Residual (Resi)")
-            st.plotly_chart(fig_res, use_container_width=True, key="chart_resid_series")
+            st.plotly_chart(fig_res, width="stretch", key="chart_resid_series")
 
     with rs2:
         with st.container(border=True):
@@ -1508,7 +1510,7 @@ with tab_diag:
                 f'<div class="card-title">ACF Residual (LB p = {fmt_id(dg["lb7_p"], 3)}; ARCH p = {fmt_id(dg["arch7_p"], 3)})</div>',
                 unsafe_allow_html=True,
             )
-            st.plotly_chart(build_correlogram_fig(fit_res["resid"], nlags=14, kind="acf", title_y="ACF Residual"), use_container_width=True, key="chart_resid_acf")
+            st.plotly_chart(build_correlogram_fig(fit_res["resid"], nlags=14, kind="acf", title_y="ACF Residual"), width="stretch", key="chart_resid_acf")
 
 
 # ==============================================================================
@@ -1525,12 +1527,12 @@ with tab_rek:
     f14_mean = fit_final_14["mean"]
     f14_hi = fit_final_14["ci_high"]
 
-    sel_jum_mask = [d.dayofweek in (1, 2, 3, 4) for d in f14_dates]
+    sel_jum_mask = [d.day_of_week in (1, 2, 3, 4) for d in f14_dates]
     sel_jum_min = float(np.min(f14_mean[sel_jum_mask]))
     sel_jum_max = float(np.max(f14_mean[sel_jum_mask]))
-    min_mask = [d.dayofweek == 6 for d in f14_dates]
+    min_mask = [d.day_of_week == 6 for d in f14_dates]
     minggu_pred = float(np.mean(f14_mean[min_mask]))
-    jum_mask = [d.dayofweek == 4 for d in f14_dates]
+    jum_mask = [d.day_of_week == 4 for d in f14_dates]
     jumat_ci_hi = float(np.max(f14_hi[jum_mask]))
 
     wahana_row = eksp_summary.loc[eksp_summary["Mitra Ekspedisi"] == "WAHANA"].iloc[0]
