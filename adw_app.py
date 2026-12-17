@@ -46,12 +46,20 @@ st.markdown(
         background-color: {BG_SIDEBAR};
         border-right: 1px solid {BORDER};
     }}
-    .block-container {{
-        padding-top: 1.5rem;
+    /* 1. Buat bar header atas transparan */
+    header[data-testid="stHeader"],
+    .stAppHeader {{
+        background: transparent !important;
+        background-color: rgba(0, 0, 0, 0) !important;
+    }}
+    /* 2. Beri ruang atas agar seluruh tab turun bersih di bawah header */
+    .block-container,
+    .stMainBlockContainer {{
+        padding-top: 3.75rem !important;
         padding-bottom: 2.5rem;
         max-width: 1280px;
     }}
-    /* Gaya Tab Navigasi */
+    /* Gaya Tab Navigasi (override warna merah bawaan Streamlit) */
     div[data-baseweb="tab-list"] {{
         gap: 0.4rem;
         border-bottom: 1px solid {BORDER};
@@ -59,20 +67,32 @@ st.markdown(
     }}
     button[data-baseweb="tab"] {{
         font-family: 'Inter', sans-serif !important;
-        font-weight: 500;
-        color: #475569;
-        border-radius: 10px;
-        padding: 0.45rem 0.9rem;
-        background-color: transparent;
-        border: none;
+        font-weight: 500 !important;
+        color: #475569 !important;
+        border-radius: 10px !important;
+        padding: 0.45rem 0.9rem !important;
+        background-color: transparent !important;
+        border: none !important;
+    }}
+    button[data-baseweb="tab"] p {{
+        color: #475569 !important;
+        font-weight: 500 !important;
     }}
     button[data-baseweb="tab"][aria-selected="true"] {{
-        background-color: {BLUE_BG};
-        color: {NAVY};
-        font-weight: 600;
+        background-color: {BLUE_BG} !important;
+        color: {NAVY} !important;
+        font-weight: 600 !important;
+    }}
+    button[data-baseweb="tab"][aria-selected="true"] p {{
+        color: {NAVY} !important;
+        font-weight: 600 !important;
     }}
     div[data-baseweb="tab-highlight"] {{
-        display: none;
+        display: none !important;
+        background-color: transparent !important;
+    }}
+    div[data-baseweb="tab-border"] {{
+        background-color: {BORDER} !important;
     }}
     /* Judul Halaman */
     .page-title {{
@@ -387,7 +407,7 @@ with st.sidebar:
     else:
         uploaded = st.file_uploader("Unggah dataset CSV", type=["csv"], label_visibility="collapsed")
         if uploaded is None:
-            st.warning("Letakkan `dataset_final_harian_92hari.csv` di folder yang sama dengan `app.py`, atau unggah di atas.")
+            st.warning("Letakkan `dataset_final_harian_92hari.csv` di folder yang sama dengan `adw_app.py`, atau unggah di atas.")
             st.stop()
         df_source = uploaded
         st.markdown(
@@ -708,7 +728,6 @@ with tab3:
     kurir_t3 = courier_selector("t3")
     st.session_state["kurir_aktif"] = kurir_t3
 
-    # Fit per kurir aktif
     if kurir_t3 == "Semua Kurir":
         y_resi = df["total_resi"].astype(float)
         y_omz = df["omzet_juta"].astype(float)
@@ -814,7 +833,12 @@ with tab3:
             annotation_position="top left",
             annotation_font_color=ORANGE,
         )
-        fig_fc.add_vline(x=max_dt, line_dash="dash", line_color="#94A3B8", line_width=1.2)
+        fig_fc.add_shape(
+            type="line",
+            x0=max_dt, x1=max_dt,
+            y0=0, y1=1, yref="paper",
+            line=dict(dash="dash", color="#94A3B8", width=1.2),
+        )
         fig_fc.add_annotation(
             x=max_dt, y=1.02, yref="paper",
             text=f"{max_dt.day} {BULAN_ID[max_dt.month]}",
@@ -832,7 +856,6 @@ with tab3:
         )
         st.plotly_chart(fig_fc, use_container_width=True)
 
-    # Hasil Validasi 3-Fold Rolling CV (tampil saat tombol sidebar diklik atau via expander)
     show_cv = st.session_state.get("run_cv", False)
     with st.expander(f"📋 Hasil Uji Validasi 3-Fold Rolling CV ({kurir_t3})", expanded=show_cv):
         st.dataframe(
