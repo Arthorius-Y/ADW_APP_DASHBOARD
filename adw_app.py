@@ -633,20 +633,16 @@ def run_model_selection(y_train_values: tuple):
 
 
 @st.cache_data
-def run_holdout_eval(y_values: tuple, exog_holiday: tuple, exog_payday: tuple, is_omzet: bool = False):
+def run_holdout_eval(y_values: tuple, is_omzet: bool = False):
     """Evaluasi out-of-sample pada 20% data terakhir menggunakan split 80/20."""
     y = pd.Series(y_values, dtype=float)
     train_n = int(np.floor(0.8 * len(y)))
     y_tr, y_te = y.iloc[:train_n], y.iloc[train_n:]
     steps = len(y_te)
 
-    if is_omzet:
-        model = SARIMAX(y_tr, order=(0, 0, 0), seasonal_order=(1, 1, 1, 7)).fit(disp=False)
-        pred = np.maximum(0, model.get_forecast(steps=steps).predicted_mean.values)
-    else:
-        X = pd.DataFrame({"is_holiday": exog_holiday, "is_payday": exog_payday}, dtype=float)
-        model = SARIMAX(y_tr, exog=X.iloc[:train_n], order=(0, 0, 0), seasonal_order=(0, 1, 1, 7)).fit(disp=False)
-        pred = np.maximum(0, model.get_forecast(steps=steps, exog=X.iloc[train_n:]).predicted_mean.values)
+    sorder = (1, 1, 1, 7) if is_omzet else (0, 1, 1, 7)
+    model = SARIMAX(y_tr, order=(0, 0, 0), seasonal_order=sorder).fit(disp=False)
+    pred = np.maximum(0, model.get_forecast(steps=steps).predicted_mean.values)
 
     actual = y_te.values
     err = actual - pred
@@ -720,31 +716,21 @@ tot_omz_all = float(df["omzet_juta"].sum())
 lion_share = float(kurir_summary.loc[kurir_summary["Kurir"] == "Lion", "Omzet_Jt"].iloc[0] / tot_omz_all * 100)
 wahana_share = float(kurir_summary.loc[kurir_summary["Kurir"] == "WAHANA", "Resi"].iloc[0] / tot_resi_all * 100)
 
-# Welch t-test Normal vs Payday (hari kerja tanpa Minggu dan libur)
-kerja = df[(df["nama_hari_id"] != "Minggu") & (df["is_holiday"] == 0)]
-g_normal = kerja[kerja["is_payday"] == 0]["total_resi"]
-g_payday = kerja[kerja["is_payday"] == 1]["total_resi"]
-t_stat, t_pval = stats.ttest_ind(g_normal, g_payday, equal_var=False)
-
-# Dekomposisi mingguan untuk indeks hari Minggu
+# Dekomposisi mingguan untuk indeks musiman harian
 decomp = seasonal_decompose(df["total_resi"].astype(float), model="additive", period=7)
 df_dec = df[["tanggal", "nama_hari_id"]].copy()
 df_dec["seasonal"] = decomp.seasonal.values
 sunday_idx = float(df_dec.loc[df_dec["nama_hari_id"] == "Minggu", "seasonal"].mean())
+friday_idx = float(df_dec.loc[df_dec["nama_hari_id"] == "Jumat", "seasonal"].mean())
+tuesday_idx = float(df_dec.loc[df_dec["nama_hari_id"] == "Selasa", "seasonal"].mean())
+sunday_mean = float(df.loc[df["nama_hari_id"] == "Minggu", "total_resi"].mean())
 
-# Fit model global SARIMAX resi dan SARIMA omzet
-X_full = df[["is_holiday", "is_payday"]].astype(float)
-model_resi_global = SARIMAX(df["total_resi"].astype(float), exog=X_full, order=(0, 0, 0), seasonal_order=(0, 1, 1, 7)).fit(disp=False)
+# Fit model global SARIMA(0,0,0)(0,1,1)7 resi dan SARIMA omzet
+model_resi_global = SARIMAX(df["total_resi"].astype(float), order=(0, 0, 0), seasonal_order=(0, 1, 1, 7)).fit(disp=False)
 model_omz_global = SARIMAX(df["omzet_juta"].astype(float), order=(0, 0, 0), seasonal_order=(1, 1, 1, 7)).fit(disp=False)
 
 future_dates = pd.date_range(start=max_dt + pd.Timedelta(days=1), periods=horizon, freq="D")
-X_future_global = pd.DataFrame(
-    {
-        "is_holiday": 0.0,
-        "is_payday": future_dates.day.isin([25, 26, 27, 28, 29, 30, 31, 1, 2]).astype(float),
-    }
-)
-fc_resi_g = model_resi_global.get_forecast(steps=horizon, exog=X_future_global)
+fc_resi_g = model_resi_global.get_forecast(steps=horizon)
 fc_omz_g = model_omz_global.get_forecast(steps=horizon)
 pred_resi_g_sum = float(np.maximum(0, fc_resi_g.predicted_mean.values).sum())
 pred_omz_g_sum = float(np.maximum(0, fc_omz_g.predicted_mean.values).sum())
@@ -972,15 +958,6 @@ with tab1:
             )
             st.plotly_chart(fig_box, use_container_width=True)
 
-    sig_txt = "Signifikan" if t_pval < 0.05 else "Tidak Signifikan"
-    st.markdown(
-        f'<div class="info-banner">'
-        f'<strong>Welch t-test (Normal vs Payday):</strong> '
-        f'Normal {fmt_id(g_normal.mean(), 2)} resi/hr vs Payday {fmt_id(g_payday.mean(), 2)} resi/hr '
-        f'· p = {fmt_id(t_pval, 3)} ({sig_txt})'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
 
 # Tab 2: Uji Stasioner & Model
 with tab2:
@@ -1112,7 +1089,7 @@ with tab2:
 with tab3:
     st.markdown('<div class="page-title">Hasil & Uji Peramalan</div>', unsafe_allow_html=True)
     st.markdown(
-        f'<div class="page-sub">Multi-Ekspedisi Solo · 5 Ekspedisi · Data {n_days} Hari ({periode_str}) · SARIMAX(0,0,0)(0,1,1)7</div>',
+        f'<div class="page-sub">Multi-Ekspedisi Solo · 5 Ekspedisi · Data {n_days} Hari ({periode_str}) · SARIMA(0,0,0)(0,1,1)7</div>',
         unsafe_allow_html=True,
     )
 
@@ -1124,14 +1101,14 @@ with tab3:
         y_omz = df["omzet_juta"].astype(float)
         m_resi = model_resi_global
         m_omz = model_omz_global
-        fc_r = m_resi.get_forecast(steps=horizon, exog=X_future_global)
+        fc_r = m_resi.get_forecast(steps=horizon)
         fc_o = m_omz.get_forecast(steps=horizon)
     else:
         y_resi = df[f"resi_{kurir_t3}"].astype(float)
         y_omz = df[f"omzet_{kurir_t3}"].astype(float) / 1e6
-        m_resi = SARIMAX(y_resi, exog=X_full, order=(0, 0, 0), seasonal_order=(0, 1, 1, 7)).fit(disp=False)
+        m_resi = SARIMAX(y_resi, order=(0, 0, 0), seasonal_order=(0, 1, 1, 7)).fit(disp=False)
         m_omz = SARIMAX(y_omz, order=(0, 0, 0), seasonal_order=(1, 1, 1, 7)).fit(disp=False)
-        fc_r = m_resi.get_forecast(steps=horizon, exog=X_future_global)
+        fc_r = m_resi.get_forecast(steps=horizon)
         fc_o = m_omz.get_forecast(steps=horizon)
 
     r_mean = np.maximum(0, fc_r.predicted_mean.values)
@@ -1144,7 +1121,7 @@ with tab3:
 
     k1, k2, k3 = st.columns(3)
     with k1:
-        st.markdown(kpi_card_html(f"Proyeksi Resi ({horizon} Hr)", fmt_id(r_mean.sum(), 1), "SARIMAX Resi"), unsafe_allow_html=True)
+        st.markdown(kpi_card_html(f"Proyeksi Resi ({horizon} Hr)", fmt_id(r_mean.sum(), 1), "SARIMA Resi"), unsafe_allow_html=True)
     with k2:
         st.markdown(kpi_card_html(f"Proyeksi Omzet ({horizon} Hr)", f"Rp {fmt_id(o_mean.sum(), 2)} Jt", "SARIMA Omzet"), unsafe_allow_html=True)
     with k3:
@@ -1156,7 +1133,7 @@ with tab3:
         with hdr_l:
             st.markdown(f"**Ramalan Harian {horizon} Hari ke Depan**")
             st.caption(
-                f"Prediksi SARIMAX + is_holiday + is_payday · Interval kepercayaan 95% "
+                f"Prediksi SARIMA(0,0,0)(0,1,1)7 · Interval kepercayaan 95% "
                 f"({tgl_id(future_dates[0])}–{tgl_id(future_dates[-1])})"
             )
         with hdr_r:
@@ -1164,12 +1141,12 @@ with tab3:
 
         if mode == "Resi":
             hist_vals, f_vals, f_low, f_high, y_title = y_resi, r_mean, r_low, r_high, "Resi / Hari"
-            avg_normal = float(df.loc[(df["nama_hari_id"] != "Minggu") & (df["is_holiday"] == 0) & (df["is_payday"] == 0),
+            avg_normal = float(df.loc[df["nama_hari_id"] != "Minggu",
                                       "total_resi" if kurir_t3 == "Semua Ekspedisi" else f"resi_{kurir_t3}"].mean())
-            model_lbl = "Prediksi SARIMAX"
+            model_lbl = "Prediksi SARIMA"
         else:
             hist_vals, f_vals, f_low, f_high, y_title = y_omz, o_mean, o_low, o_high, "Omzet (Rp Juta)"
-            avg_normal = float(y_omz[(df["nama_hari_id"] != "Minggu") & (df["is_holiday"] == 0) & (df["is_payday"] == 0)].mean())
+            avg_normal = float(y_omz[df["nama_hari_id"] != "Minggu"].mean())
             model_lbl = "Prediksi SARIMA Omzet"
 
         all_dates_fc = pd.concat([df["tanggal"], pd.Series(future_dates)], ignore_index=True)
@@ -1207,7 +1184,7 @@ with tab3:
             line_dash="dot",
             line_color=ORANGE,
             line_width=1.8,
-            annotation_text=f"Rata-rata normal: {fmt_id(avg_normal, 1 if mode == 'Resi' else 2)}",
+            annotation_text=f"Rata-rata Sen–Sab: {fmt_id(avg_normal, 1 if mode == 'Resi' else 2)}",
             annotation_position="top left",
             annotation_font_color=ORANGE,
         )
@@ -1257,8 +1234,6 @@ with tab3:
         eval_series = y_omz if is_omz_mode else y_resi
         tr_n, test_pred, eval_mae, eval_rmse, eval_wape = run_holdout_eval(
             tuple(eval_series.values.tolist()),
-            tuple(df["is_holiday"].astype(float).values.tolist()),
-            tuple(df["is_payday"].astype(float).values.tolist()),
             is_omzet=is_omz_mode,
         )
         test_dates = df["tanggal"].iloc[tr_n:].reset_index(drop=True)
@@ -1359,28 +1334,37 @@ with tab4:
     lion_omz = float(kurir_summary.loc[kurir_summary["Kurir"] == "Lion", "Omzet_Jt"].iloc[0])
     lion_resi = int(kurir_summary.loc[kurir_summary["Kurir"] == "Lion", "Resi"].iloc[0])
     wahana_resi = int(kurir_summary.loc[kurir_summary["Kurir"] == "WAHANA", "Resi"].iloc[0])
+    lion_resi_share = float(lion_resi / tot_resi_all * 100) if tot_resi_all > 0 else 0.0
+    top2_share = wahana_share + lion_resi_share
 
-    p_hol = float(model_resi_global.params.get("is_holiday", 0.0))
-    pv_hol = float(model_resi_global.pvalues.get("is_holiday", 1.0))
-    p_pay = float(model_resi_global.params.get("is_payday", 0.0))
-    pv_pay = float(model_resi_global.pvalues.get("is_payday", 1.0))
+    fc_g_mean = np.maximum(0, fc_resi_g.predicted_mean.values)
+    fc_g_ci = fc_resi_g.conf_int(alpha=0.05)
+    fc_g_high = np.maximum(0, fc_g_ci.iloc[:, 1].values)
+    ci_half_width = float(np.mean(fc_g_high - fc_g_mean))
+    max_upper_95 = float(np.max(fc_g_high))
+    _, _, _, _, eval_wape_global = run_holdout_eval(
+        tuple(df["total_resi"].astype(float).values.tolist()),
+        is_omzet=False,
+    )
+    wape_global_str = "-" if np.isnan(eval_wape_global) else f"{fmt_id(eval_wape_global, 2)}%"
 
-    sun_pred_vals = r_mean[[d.dayofweek == 6 for d in future_dates]] if kurir_t3 == "Semua Ekspedisi" else np.maximum(0, fc_resi_g.predicted_mean.values)[[d.dayofweek == 6 for d in future_dates]]
-    sun_avg = float(np.mean(sun_pred_vals)) if len(sun_pred_vals) > 0 else float(df.loc[df["nama_hari_id"] == "Minggu", "total_resi"].mean())
+    idx_peak = int(df["total_resi"].idxmax())
+    max_resi_val = float(df["total_resi"].iloc[idx_peak])
+    max_resi_date = df["tanggal"].iloc[idx_peak]
 
     r1, r2 = st.columns(2)
     with r1:
         st.markdown(
             f'<div class="delivo-card">'
             f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
-            f'    <div class="card-label" style="margin-bottom:0;"><strong>Fokus Kemitraan Ekspedisi</strong></div>'
+            f'    <div class="card-label" style="margin-bottom:0;"><strong>Jalur Sortir & Fokus Mitra Utama</strong></div>'
             f'    <span class="pill" style="background:{BLUE_BG};color:{BLUE_TXT};">Prioritas Tinggi</span>'
             f'  </div>'
-            f'  <div class="card-value">{fmt_id(lion_share, 1)}% omzet</div>'
-            f'  <div class="card-caption">Lion: Rp {fmt_id(lion_omz, 2)} Jt ({fmt_id(lion_resi, 0)} resi)<br>'
-            f'  WAHANA: {fmt_id(wahana_share, 1)}% volume ({fmt_id(wahana_resi, 0)} resi)</div>'
+            f'  <div class="card-value">{fmt_id(top2_share, 2)}% volume</div>'
+            f'  <div class="card-caption">WAHANA: {fmt_id(wahana_share, 2)}% ({fmt_id(wahana_resi, 0)} resi)<br>'
+            f'  Lion: {fmt_id(lion_resi_share, 2)}% ({fmt_id(lion_resi, 0)} resi · Rp {fmt_id(lion_omz, 2)} Jt)</div>'
             f'  <div class="action-note" style="background:{BLUE_BG};color:{BLUE_TXT};">'
-            f'    Prioritaskan SLA Lion dan efisiensi paket ritel WAHANA.</div>'
+            f'    Sediakan jalur sortir khusus WAHANA dan Lion agar antrean JNE, JNT, dan TIKI tidak terhambat.</div>'
             f'</div>',
             unsafe_allow_html=True,
         )
@@ -1388,14 +1372,14 @@ with tab4:
         st.markdown(
             f'<div class="delivo-card">'
             f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
-            f'    <div class="card-label" style="margin-bottom:0;"><strong>Operasional Hari Minggu</strong></div>'
+            f'    <div class="card-label" style="margin-bottom:0;"><strong>Penjadwalan Shift Harian</strong></div>'
             f'    <span class="pill" style="background:{ORANGE_BG};color:{ORANGE_TXT};">Efisiensi Biaya</span>'
             f'  </div>'
-            f'  <div class="card-value">{fmt_id(sunday_idx, 1)} resi</div>'
-            f'  <div class="card-caption">Indeks musiman Minggu: {fmt_id(sunday_idx, 2)} resi<br>'
-            f'  Prediksi Minggu: ~{fmt_id(sun_avg, 1)} resi/hari</div>'
+            f'  <div class="card-value">{fmt_id(sunday_idx, 2)} resi</div>'
+            f'  <div class="card-caption">Puncak Jumat (+{fmt_id(friday_idx, 2)}) & Selasa (+{fmt_id(tuesday_idx, 2)} resi)<br>'
+            f'  Minggu turun jauh (rata-rata {fmt_id(sunday_mean, 2)} resi/hari)</div>'
             f'  <div class="action-note" style="background:{ORANGE_BG};color:{ORANGE_TXT};">'
-            f'    Terapkan shift minimal pada hari Minggu.</div>'
+            f'    Jadwalkan petugas penuh pada Senin sampai Sabtu (terutama Selasa dan Jumat) dan terapkan shift minimal pada Minggu.</div>'
             f'</div>',
             unsafe_allow_html=True,
         )
@@ -1406,30 +1390,29 @@ with tab4:
         st.markdown(
             f'<div class="delivo-card">'
             f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
-            f'    <div class="card-label" style="margin-bottom:0;"><strong>Strategi Masa Payday</strong></div>'
-            f'    <span class="pill" style="background:{TEAL_BG};color:{TEAL_TXT};">Peluang Promo</span>'
+            f'    <div class="card-label" style="margin-bottom:0;"><strong>Stok Kemasan & Re-estimasi Bulanan</strong></div>'
+            f'    <span class="pill" style="background:{TEAL_BG};color:{TEAL_TXT};">Antisipasi Lonjakan</span>'
             f'  </div>'
-            f'  <div class="card-value">{fmt_id(p_pay, 1)} resi/hr</div>'
-            f'  <div class="card-caption">Tgl 25–2 lebih sepi ({fmt_id(g_payday.mean(), 2)} vs {fmt_id(g_normal.mean(), 2)} resi)<br>'
-            f'  Uji t: p = {fmt_id(t_pval, 3)} · SARIMAX: p = {fmt_id(pv_pay, 3)}</div>'
+            f'  <div class="card-value">±{fmt_id(ci_half_width, 0)} resi</div>'
+            f'  <div class="card-caption">Batas atas interval 95% hingga {fmt_id(max_upper_95, 1)} resi/hari<br>'
+            f'  WAPE data uji 20%: {wape_global_str}</div>'
             f'  <div class="action-note" style="background:{TEAL_BG};color:{TEAL_TXT};">'
-            f'    Jalankan promo diskon atau bundling UMKM pada tgl 25–2.</div>'
+            f'    Siapkan cadangan bahan kemasan mengacu pada batas atas interval 95%, bukan hanya titik prediksi, dan latih ulang model setiap akhir bulan.</div>'
             f'</div>',
             unsafe_allow_html=True,
         )
     with r4:
-        pv_hol_str = "< 0,001" if pv_hol < 0.001 else f"= {fmt_id(pv_hol, 3)}"
         st.markdown(
             f'<div class="delivo-card">'
             f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
-            f'    <div class="card-label" style="margin-bottom:0;"><strong>Hari Libur Nasional</strong></div>'
-            f'    <span class="pill" style="background:{ROSE_BG};color:{ROSE_TXT};">Mitigasi Risiko</span>'
+            f'    <div class="card-label" style="margin-bottom:0;"><strong>Pencatatan Variabel Eksternal</strong></div>'
+            f'    <span class="pill" style="background:{ROSE_BG};color:{ROSE_TXT};">Pengembangan Data</span>'
             f'  </div>'
-            f'  <div class="card-value">{fmt_id(p_hol, 1)} resi</div>'
-            f'  <div class="card-caption">Efek eksogen signifikan (p {pv_hol_str})<br>'
-            f'  Koefisien is_holiday: {fmt_id(p_hol, 1)} resi/hari</div>'
+            f'  <div class="card-value">{fmt_id(max_resi_val, 0)} resi</div>'
+            f'  <div class="card-caption">Lonjakan tertinggi terjadi pada {tgl_id(max_resi_date)}<br>'
+            f'  Model murni belum memuat variabel promo atau kampanye</div>'
             f'  <div class="action-note" style="background:{ROSE_BG};color:{ROSE_TXT};">'
-            f'    Tunda pickup massal dan jadwalkan pemeliharaan saat hari libur.</div>'
+            f'    Mulai catat tanggal promo, kampanye belanja, dan hari libur nasional sebagai variabel penjelas untuk pemodelan berikutnya.</div>'
             f'</div>',
             unsafe_allow_html=True,
         )
@@ -1440,7 +1423,7 @@ with tab4:
         f'  <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">'
         f'    <span class="pill" style="background:{BLUE_BG};color:{BLUE_TXT};">Volume: {fmt_id(pred_resi_g_sum, 1)} resi</span>'
         f'    <span class="pill" style="background:{TEAL_BG};color:{TEAL_TXT};">Omzet: Rp {fmt_id(pred_omz_g_sum, 2)} Jt</span>'
-        f'    <span class="pill" style="background:#EEF2F9;color:{NAVY};">Model: SARIMAX(0,0,0)(0,1,1)7</span>'
+        f'    <span class="pill" style="background:#EEF2F9;color:{NAVY};">Model: SARIMA(0,0,0)(0,1,1)7</span>'
         f'  </div>'
         f'</div>',
         unsafe_allow_html=True,
