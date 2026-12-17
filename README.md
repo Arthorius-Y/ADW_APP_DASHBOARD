@@ -1,6 +1,4 @@
-&lt;p align=&quot;left&quot;&gt;
-  &lt;img src=&quot;Logo%20DELIVO.png&quot; alt=&quot;Logo Delivo&quot; width=&quot;260&quot; /&gt;
-&lt;/p&gt;
+
 
 # Analisis Deret Waktu Dashboard
 
