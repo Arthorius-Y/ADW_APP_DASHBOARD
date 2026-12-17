@@ -17,29 +17,31 @@ from statsmodels.tsa.stattools import acf, adfuller, kpss
 warnings.filterwarnings("ignore")
 
 # ==============================================================================
-# KONFIGURASI HALAMAN & PALET BRAND DELIVO (#34368D)
+# KONFIGURASI HALAMAN & PALET DELIVO (#34368D) — LAYOUT FORECASTING DEMO
 # ==============================================================================
 st.set_page_config(
     page_title="DELIVO — Peramalan Volume Resi Harian",
     layout="wide",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="expanded",
 )
 
 COLORS = {
     "bg": "#FFFFFF",
+    "sidebar": "#F5F6FB",
     "surface": "#F8F9FD",
     "tint": "#EEF0FA",
-    "border": "#E2E5F1",
+    "border": "#E3E6F2",
     "grid": "#F1F3F9",
     "text": "#11132E",
     "slate": "#334155",
     "muted": "#646985",
-    "brand": "#34368D",          # Warna utama logo DELIVO
-    "brand_dark": "#1F215E",     # Indigo gelap untuk penekanan & bar reguler
-    "brand_mid": "#6E70B8",      # Indigo medium untuk garis CV OOS
-    "brand_light": "#C7C9E2",    # Indigo terang untuk bar terendah / minor
-    "brand_soft": "rgba(52, 54, 141, 0.13)",  # Pita CI 95%
-    "ci_line": "rgba(52, 54, 141, 0.28)",
+    "brand": "#34368D",                      # Indigo utama logo DELIVO
+    "brand_dark": "#1F215E",                 # Indigo gelap
+    "brand_mid": "#6E70B8",                  # Indigo medium (CV OOS & bar reguler)
+    "brand_light": "#C7C9E2",                # Indigo terang (bar minor / Minggu)
+    "brand_band_outer": "rgba(52, 54, 141, 0.13)",
+    "brand_band_inner": "rgba(52, 54, 141, 0.24)",
+    "brand_line_soft": "rgba(52, 54, 141, 0.28)",
 }
 
 HARI_ID = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
@@ -88,12 +90,16 @@ LOGO_CANDIDATES = [
 ]
 
 # ==============================================================================
-# GAYA CSS MINIMALIS KORPORAT — DISESUAIKAN DENGAN WARNA DELIVO
+# CSS: LAYOUT FORECASTING DEMO + WARNA DELIVO (#34368D)
 # ==============================================================================
 st.markdown(
     f"""
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+    :root {{
+        --primary-color: {COLORS['brand']};
+    }}
 
     html, body, [class*="css"] {{
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -102,175 +108,169 @@ st.markdown(
     .stApp {{
         background-color: {COLORS['bg']};
     }}
-    #MainMenu, footer, header[data-testid="stHeader"] {{
+    #MainMenu, footer {{
         visibility: hidden;
-        height: 0px;
     }}
-    section[data-testid="stSidebar"] {{
-        display: none;
+    header[data-testid="stHeader"] {{
+        background: transparent;
     }}
     .block-container {{
-        max-width: 1240px;
+        max-width: 1260px;
         padding-top: 1.4rem;
-        padding-bottom: 2.5rem;
+        padding-bottom: 2.4rem;
         padding-left: 2rem;
         padding-right: 2rem;
     }}
 
-    /* Header & Brand */
-    .brand-row {{
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        margin-bottom: 0.35rem;
+    /* Sidebar ala Forecasting Demo (tint indigo lembut) */
+    section[data-testid="stSidebar"] {{
+        background-color: {COLORS['sidebar']};
+        border-right: 1px solid {COLORS['border']};
     }}
-    .brand-logo {{
+    section[data-testid="stSidebar"] > div:first-child {{
+        padding-top: 1.4rem;
+    }}
+    .sb-logo {{
         height: 30px;
         width: auto;
         display: block;
+        margin-bottom: 1.35rem;
     }}
-    .app-eyebrow {{
-        font-size: 0.72rem;
-        font-weight: 600;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: {COLORS['brand']};
-        margin: 0;
-    }}
-    .app-title {{
-        font-size: 1.6rem;
+    .sb-wordmark {{
+        font-family: 'Inter', sans-serif;
+        font-size: 1.15rem;
         font-weight: 700;
-        letter-spacing: -0.025em;
-        color: {COLORS['text']};
-        line-height: 1.2;
-        margin: 0;
+        letter-spacing: 0.06em;
+        color: {COLORS['brand']};
+        margin-bottom: 0.1rem;
     }}
-    .app-subtitle {{
-        font-size: 0.87rem;
-        color: {COLORS['muted']};
-        margin-top: 0.25rem;
-        margin-bottom: 0;
-    }}
-
-    /* KPI Card */
-    .kpi-card {{
-        background: {COLORS['bg']};
-        border: 1px solid {COLORS['border']};
-        border-top: 2.5px solid {COLORS['brand']};
-        border-radius: 10px;
-        padding: 0.95rem 1.15rem;
-        height: 100%;
-    }}
-    .kpi-label {{
-        font-size: 0.73rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: {COLORS['muted']};
-        margin-bottom: 0.4rem;
-    }}
-    .kpi-value {{
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 1.55rem;
-        font-weight: 600;
-        color: {COLORS['text']};
-        line-height: 1.15;
-    }}
-    .kpi-sub {{
-        font-size: 0.8rem;
-        color: {COLORS['muted']};
-        margin-top: 0.35rem;
-    }}
-    .kpi-badge {{
-        display: inline-block;
+    .sb-tagline {{
         font-size: 0.72rem;
-        font-weight: 500;
-        color: {COLORS['brand']};
-        background: {COLORS['tint']};
-        border-radius: 999px;
-        padding: 0.12rem 0.55rem;
-        margin-top: 0.4rem;
-    }}
-
-    /* Section Header */
-    .sec-title {{
-        font-size: 0.96rem;
-        font-weight: 600;
-        color: {COLORS['text']};
-        margin-bottom: 0.12rem;
-    }}
-    .sec-caption {{
-        font-size: 0.8rem;
         color: {COLORS['muted']};
-        margin-bottom: 0.7rem;
+        margin-bottom: 1.35rem;
     }}
-
-    /* Recommendation Card */
-    .rec-item {{
-        background: {COLORS['surface']};
-        border: 1px solid {COLORS['border']};
-        border-left: 3px solid {COLORS['brand']};
-        border-radius: 8px;
-        padding: 0.85rem 1rem;
-        margin-bottom: 0.7rem;
-    }}
-    .rec-num {{
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.71rem;
-        font-weight: 600;
-        color: {COLORS['brand']};
-        letter-spacing: 0.05em;
-    }}
-    .rec-head {{
+    .sb-heading {{
         font-size: 0.88rem;
         font-weight: 600;
         color: {COLORS['text']};
-        margin: 0.15rem 0 0.25rem 0;
+        margin-bottom: 0.75rem;
     }}
-    .rec-body {{
+    .sb-note {{
+        font-size: 0.77rem;
+        color: {COLORS['muted']};
+        line-height: 1.45;
+        margin-top: 0.85rem;
+    }}
+
+    /* Judul Halaman (Editorial Serif seperti Forecasting Demo) */
+    .page-title {{
+        font-family: 'Fraunces', Georgia, serif;
+        font-size: 2.15rem;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        color: {COLORS['text']};
+        line-height: 1.15;
+        margin: 0.35rem 0 0.25rem 0;
+    }}
+    .page-subtitle {{
+        font-size: 0.88rem;
+        color: {COLORS['muted']};
+        margin: 0 0 0.9rem 0;
+    }}
+
+    /* Card Header inside st.container(border=True) */
+    .card-head {{
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: {COLORS['text']};
+        margin: 0 0 0.12rem 0;
+    }}
+    .card-sub {{
+        font-size: 0.79rem;
+        color: {COLORS['muted']};
+        margin: 0 0 0.75rem 0;
+    }}
+
+    /* Forecast Brief Items (Kolom Kanan 3:2) */
+    .brief-item {{
+        border-left: 2.5px solid {COLORS['brand']};
+        padding: 0.1rem 0 0.1rem 0.8rem;
+        margin-bottom: 1rem;
+    }}
+    .brief-tag {{
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        color: {COLORS['brand']};
+        text-transform: uppercase;
+        margin-bottom: 0.18rem;
+    }}
+    .brief-title {{
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: {COLORS['text']};
+        margin-bottom: 0.2rem;
+    }}
+    .brief-text {{
         font-size: 0.81rem;
         color: {COLORS['slate']};
         line-height: 1.48;
         margin: 0;
     }}
 
-    /* Tabs selaras warna DELIVO */
-    .stTabs [data-baseweb="tab-list"] {{
-        gap: 1.6rem;
-        border-bottom: 1px solid {COLORS['border']};
-        margin-bottom: 1.25rem;
+    /* Rounded border containers matching Forecasting Demo */
+    div[data-testid="stVerticalBlockBorderWrapper"] {{
+        border-color: {COLORS['border']} !important;
+        border-radius: 12px !important;
+        background-color: {COLORS['bg']} !important;
     }}
-    .stTabs [data-baseweb="tab"] {{
-        padding: 0.55rem 0.15rem;
-        font-size: 0.9rem;
-        font-weight: 500;
-        color: {COLORS['muted']};
+
+    /* Native st.metric styling */
+    div[data-testid="stMetric"] {{
+        background-color: {COLORS['bg']};
+        border-radius: 12px;
+        padding: 0.85rem 1rem;
     }}
-    .stTabs [aria-selected="true"] {{
+    div[data-testid="stMetricLabel"] p {{
+        font-size: 0.8rem !important;
+        font-weight: 500 !important;
+        color: {COLORS['muted']} !important;
+    }}
+    div[data-testid="stMetricValue"] {{
+        font-family: 'Inter', sans-serif !important;
+        font-size: 1.65rem !important;
+        font-weight: 700 !important;
+        color: {COLORS['text']} !important;
+        letter-spacing: -0.02em;
+    }}
+
+    /* Segmented control & pill accents matching DELIVO #34368D */
+    button[data-baseweb="tab"],
+    div[data-testid="stSegmentedControl"] button {{
+        border-radius: 999px !important;
+        font-size: 0.84rem !important;
+    }}
+    div[data-testid="stSegmentedControl"] button[aria-pressed="true"] {{
+        background-color: {COLORS['tint']} !important;
+        border-color: {COLORS['brand']} !important;
         color: {COLORS['brand']} !important;
         font-weight: 600 !important;
     }}
-    .stTabs [data-baseweb="tab-highlight"] {{
-        background-color: {COLORS['brand']} !important;
-    }}
 
-    /* Tombol & Expander */
-    div[data-testid="stExpander"] {{
-        border: 1px solid {COLORS['border']};
-        border-radius: 10px;
-        background: {COLORS['bg']};
+    /* Slider accent DELIVO */
+    div[data-baseweb="slider"] div[role="slider"] {{
+        background-color: {COLORS['brand']} !important;
+        border-color: {COLORS['brand']} !important;
     }}
-    div[data-testid="stDataFrame"] {{
-        border: 1px solid {COLORS['border']};
-        border-radius: 8px;
-        overflow: hidden;
-    }}
-    .stDownloadButton button, .stPopover button {{
+    .stDownloadButton button {{
+        border-radius: 999px !important;
         border-color: {COLORS['border']} !important;
         color: {COLORS['brand']} !important;
+        font-size: 0.8rem !important;
         font-weight: 500 !important;
     }}
-    .stDownloadButton button:hover, .stPopover button:hover {{
+    .stDownloadButton button:hover {{
         border-color: {COLORS['brand']} !important;
         background-color: {COLORS['tint']} !important;
     }}
@@ -333,33 +333,32 @@ def fmt_tgl(ts: pd.Timestamp) -> str:
     return f"{ts.day} {BULAN_ID[ts.month][:3]} {ts.year}"
 
 
-def render_kpi(label: str, value: str, sub: str, badge: str | None = None) -> None:
-    badge_html = f'<div class="kpi-badge">{badge}</div>' if badge else ""
-    st.markdown(
-        f"""
-        <div class="kpi-card">
-            <div class="kpi-label">{label}</div>
-            <div class="kpi-value">{value}</div>
-            <div class="kpi-sub">{sub}</div>
-            {badge_html}
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+def card_header(title: str, subtitle: str = "") -> None:
+    sub_html = f'<div class="card-sub">{subtitle}</div>' if subtitle else ""
+    st.markdown(f'<div class="card-head">{title}</div>{sub_html}', unsafe_allow_html=True)
 
 
-def render_section_header(title: str, caption: str = "") -> None:
-    cap_html = f'<div class="sec-caption">{caption}</div>' if caption else ""
-    st.markdown(
-        f'<div class="sec-title">{title}</div>{cap_html}',
-        unsafe_allow_html=True,
-    )
+def segmented_selector(label: str, options: list[str], default: str, key: str) -> str:
+    if hasattr(st, "segmented_control"):
+        kwargs = {
+            "label": label,
+            "options": options,
+            "selection_mode": "single",
+            "key": key,
+            "label_visibility": "collapsed",
+        }
+        if key not in st.session_state:
+            kwargs["default"] = default
+        val = st.segmented_control(**kwargs)
+        return val if val in options else default
+    idx = options.index(default) if default in options else 0
+    return st.radio(label, options, index=idx, horizontal=True, key=key, label_visibility="collapsed")
 
 
-def apply_chart_theme(fig: go.Figure, height: int = 360) -> go.Figure:
+def apply_chart_theme(fig: go.Figure, height: int = 350) -> go.Figure:
     fig.update_layout(
         height=height,
-        margin=dict(l=12, r=12, t=24, b=16),
+        margin=dict(l=8, r=8, t=22, b=14),
         paper_bgcolor=COLORS["bg"],
         plot_bgcolor=COLORS["bg"],
         font=dict(family="Inter, sans-serif", size=12, color=COLORS["text"]),
@@ -373,10 +372,10 @@ def apply_chart_theme(fig: go.Figure, height: int = 360) -> go.Figure:
             orientation="h",
             yanchor="bottom",
             y=1.02,
-            xanchor="left",
-            x=0,
+            xanchor="right",
+            x=1.0,
             bgcolor="rgba(0,0,0,0)",
-            font=dict(size=11.5, color=COLORS["slate"]),
+            font=dict(size=11, color=COLORS["muted"]),
         ),
     )
     fig.update_xaxes(
@@ -425,6 +424,7 @@ def fit_sarima_and_forecast(
     order: tuple[int, int, int],
     seasonal_order: tuple[int, int, int, int],
     horizon: int,
+    ci_level: int = 95,
 ) -> dict:
     y = pd.Series(list(y_vals), dtype=float)
     dates = pd.Series(pd.to_datetime(list(dates_iso)))
@@ -440,9 +440,14 @@ def fit_sarima_and_forecast(
 
     fc = res.get_forecast(steps=horizon)
     mean_fc = np.clip(fc.predicted_mean.to_numpy(dtype=float), 0.0, None)
-    ci = fc.conf_int(alpha=0.05)
-    lower = np.clip(ci.iloc[:, 0].to_numpy(dtype=float), 0.0, None)
-    upper = np.clip(ci.iloc[:, 1].to_numpy(dtype=float), 0.0, None)
+    alpha_outer = max(0.01, (100 - ci_level) / 100.0)
+    ci_outer = fc.conf_int(alpha=alpha_outer)
+    ci_inner = fc.conf_int(alpha=0.50)
+
+    lower = np.clip(ci_outer.iloc[:, 0].to_numpy(dtype=float), 0.0, None)
+    upper = np.clip(ci_outer.iloc[:, 1].to_numpy(dtype=float), 0.0, None)
+    inner_low = np.clip(ci_inner.iloc[:, 0].to_numpy(dtype=float), 0.0, None)
+    inner_high = np.clip(ci_inner.iloc[:, 1].to_numpy(dtype=float), 0.0, None)
 
     last_date = dates.iloc[-1]
     fc_dates = pd.date_range(last_date + pd.Timedelta(days=1), periods=horizon, freq="D")
@@ -477,6 +482,8 @@ def fit_sarima_and_forecast(
                 "prediksi": mean_fc,
                 "ci_bawah": lower,
                 "ci_atas": upper,
+                "p25": inner_low,
+                "p75": inner_high,
             }
         ),
         "resid": resid.to_numpy(dtype=float),
@@ -595,96 +602,106 @@ def compute_stationarity(y_vals: tuple[float, ...]) -> pd.DataFrame:
 
 
 # ==============================================================================
-# GRAFIK BERSIH — SELARAS PALET DELIVO (#34368D)
+# GRAFIK FAN CHART & ANALITIK — SELARAS PALET DELIVO (#34368D)
 # ==============================================================================
-def build_forecast_chart(
+def build_fan_chart(
     df: pd.DataFrame,
     fc_df: pd.DataFrame,
     oos_df: pd.DataFrame,
     show_oos: bool,
-    model_name: str,
+    ci_level: int,
+    view_window: str,
 ) -> go.Figure:
+    hist = df.tail(35) if view_window == "35 Hari Terakhir" else df
+
     fig = go.Figure()
 
-    # Pita CI 95% (Indigo lembut)
+    # Pita luar (CI 95% / pilihan)
     fig.add_trace(
         go.Scatter(
             x=pd.concat([fc_df["tanggal"], fc_df["tanggal"][::-1]]),
             y=pd.concat([fc_df["ci_atas"], fc_df["ci_bawah"][::-1]]),
             fill="toself",
-            fillcolor=COLORS["brand_soft"],
-            line=dict(color=COLORS["ci_line"], width=0.5),
-            name="Interval Kepercayaan 95%",
+            fillcolor=COLORS["brand_band_outer"],
+            line=dict(color="rgba(0,0,0,0)"),
+            name=f"CI {ci_level}%",
             hoverinfo="skip",
         )
     )
 
-    # Aktual historis (Slate gelap netral)
+    # Pita dalam (50% IQR untuk efek fan chart ala Forecasting Demo)
     fig.add_trace(
         go.Scatter(
-            x=df["tanggal"],
-            y=df["total_resi"],
+            x=pd.concat([fc_df["tanggal"], fc_df["tanggal"][::-1]]),
+            y=pd.concat([fc_df["p75"], fc_df["p25"][::-1]]),
+            fill="toself",
+            fillcolor=COLORS["brand_band_inner"],
+            line=dict(color="rgba(0,0,0,0)"),
+            name="Rentang 50%",
+            hoverinfo="skip",
+        )
+    )
+
+    # Aktual historis
+    fig.add_trace(
+        go.Scatter(
+            x=hist["tanggal"],
+            y=hist["total_resi"],
             mode="lines",
-            name="Aktual Harian (92 Hari)",
-            line=dict(color=COLORS["slate"], width=1.8),
+            name="Aktual",
+            line=dict(color=COLORS["text"], width=1.9),
             hovertemplate="Aktual: <b>%{y:.0f}</b> resi<extra></extra>",
         )
     )
 
-    # Validasi OOS 21 hari (Indigo medium putus-putus)
+    # Validasi OOS 21 hari
     if show_oos and not oos_df.empty:
-        fig.add_trace(
-            go.Scatter(
-                x=oos_df["tanggal"],
-                y=oos_df["prediksi"],
-                mode="lines",
-                name="Validasi 3-Fold CV (21 Hari)",
-                line=dict(color=COLORS["brand_mid"], width=1.9, dash="dot"),
-                hovertemplate="CV OOS: <b>%{y:.1f}</b> resi<extra></extra>",
+        oos_plot = oos_df[oos_df["tanggal"] >= hist["tanggal"].iloc[0]]
+        if not oos_plot.empty:
+            fig.add_trace(
+                go.Scatter(
+                    x=oos_plot["tanggal"],
+                    y=oos_plot["prediksi"],
+                    mode="lines",
+                    name="CV 21 Hari",
+                    line=dict(color=COLORS["brand_mid"], width=1.8, dash="dot"),
+                    hovertemplate="CV OOS: <b>%{y:.1f}</b> resi<extra></extra>",
+                )
             )
-        )
 
-    # Ramalan utama (Indigo utama DELIVO #34368D)
-    bridge_x = pd.concat([pd.Series([df["tanggal"].iloc[-1]]), fc_df["tanggal"]], ignore_index=True)
-    bridge_y = pd.concat([pd.Series([df["total_resi"].iloc[-1]]), fc_df["prediksi"]], ignore_index=True)
+    # Garis ramalan DELIVO #34368D
+    bridge_x = pd.concat([pd.Series([hist["tanggal"].iloc[-1]]), fc_df["tanggal"]], ignore_index=True)
+    bridge_y = pd.concat([pd.Series([hist["total_resi"].iloc[-1]]), fc_df["prediksi"]], ignore_index=True)
     fig.add_trace(
         go.Scatter(
             x=bridge_x,
             y=bridge_y,
             mode="lines+markers",
-            name=f"Ramalan {model_name}",
-            line=dict(color=COLORS["brand"], width=2.6),
-            marker=dict(size=5.5, color=COLORS["brand"]),
+            name="Ramalan",
+            line=dict(color=COLORS["brand"], width=2.7),
+            marker=dict(size=5, color=COLORS["brand"]),
             hovertemplate="Ramalan: <b>%{y:.1f}</b> resi<extra></extra>",
         )
     )
 
-    split_x = df["tanggal"].iloc[-1]
-    fig.add_vline(x=split_x, line_width=1, line_dash="dash", line_color=COLORS["brand_light"])
+    split_x = hist["tanggal"].iloc[-1]
+    fig.add_vline(x=split_x, line_width=1.1, line_dash="dash", line_color=COLORS["brand_mid"])
 
-    apply_chart_theme(fig, height=375)
-    fig.update_yaxes(title_text="Volume Resi / Hari", title_font=dict(size=11.5, color=COLORS["muted"]))
+    apply_chart_theme(fig, height=345)
+    fig.update_yaxes(title_text="Resi / Hari", title_font=dict(size=11, color=COLORS["muted"]))
     return fig
 
 
 def build_weekly_chart(df: pd.DataFrame) -> go.Figure:
-    wk = (
-        df.groupby("dow", as_index=False)["total_resi"]
-        .mean()
-        .sort_values("dow")
-    )
+    wk = df.groupby("dow", as_index=False)["total_resi"].mean().sort_values("dow")
     wk["hari"] = wk["dow"].map(lambda i: HARI_ID[i])
     max_idx = wk["total_resi"].idxmax()
     min_idx = wk["total_resi"].idxmin()
 
-    bar_colors = []
-    for idx in wk.index:
-        if idx == max_idx:
-            bar_colors.append(COLORS["brand"])
-        elif idx == min_idx:
-            bar_colors.append(COLORS["brand_light"])
-        else:
-            bar_colors.append(COLORS["brand_mid"])
+    bar_colors = [
+        COLORS["brand"] if idx == max_idx else (COLORS["brand_light"] if idx == min_idx else COLORS["brand_mid"])
+        for idx in wk.index
+    ]
 
     fig = go.Figure(
         go.Bar(
@@ -698,7 +715,7 @@ def build_weekly_chart(df: pd.DataFrame) -> go.Figure:
             hovertemplate="%{x}: <b>%{y:.2f}</b> resi/hari<extra></extra>",
         )
     )
-    apply_chart_theme(fig, height=300)
+    apply_chart_theme(fig, height=295)
     fig.update_layout(showlegend=False, hovermode="closest")
     fig.update_yaxes(range=[0, wk["total_resi"].max() * 1.18], title_text="Rata-Rata Resi")
     return fig
@@ -727,7 +744,7 @@ def build_courier_chart(df: pd.DataFrame) -> go.Figure:
         )
     )
     apply_chart_theme(fig, height=300)
-    fig.update_layout(showlegend=False, hovermode="closest", margin=dict(l=12, r=76, t=20, b=16))
+    fig.update_layout(showlegend=False, hovermode="closest", margin=dict(l=10, r=78, t=16, b=14))
     fig.update_xaxes(range=[0, cdf["total"].max() * 1.3], showgrid=True, gridcolor=COLORS["grid"])
     fig.update_yaxes(showgrid=False)
     return fig
@@ -740,7 +757,7 @@ def build_acf_chart(series: np.ndarray, nlags: int, title_y: str) -> go.Figure:
     ci_bound = 1.96 / np.sqrt(len(series))
 
     fig = go.Figure()
-    fig.add_hrect(y0=-ci_bound, y1=ci_bound, fillcolor=COLORS["brand_soft"], line_width=0)
+    fig.add_hrect(y0=-ci_bound, y1=ci_bound, fillcolor=COLORS["brand_band_outer"], line_width=0)
     fig.add_hline(y=0, line_width=1, line_color=COLORS["border"])
 
     for lag, val in zip(lags, acf_v):
@@ -768,70 +785,82 @@ def build_acf_chart(series: np.ndarray, nlags: int, title_y: str) -> go.Figure:
             hovertemplate="Lag %{x}: <b>%{y:.3f}</b><extra></extra>",
         )
     )
-    apply_chart_theme(fig, height=235)
-    fig.update_layout(hovermode="closest", margin=dict(l=12, r=12, t=12, b=12))
+    apply_chart_theme(fig, height=230)
+    fig.update_layout(hovermode="closest", margin=dict(l=10, r=10, t=10, b=10))
     fig.update_xaxes(dtick=1, title_text="Lag")
     fig.update_yaxes(range=[-1.05, 1.05], title_text=title_y)
     return fig
 
 
 # ==============================================================================
-# ANTARMUKA UTAMA — EXECUTIVE TWO-VIEW (DELIVO)
+# SIDEBAR KIRI — IDENTIK DENGAN STRUKTUR FORECASTING DEMO
 # ==============================================================================
 if "uploaded_csv" not in st.session_state:
     st.session_state["uploaded_csv"] = None
 
 logo_b64 = load_logo_b64()
 
-head_l, head_r = st.columns([1.45, 1.0], vertical_alignment="bottom")
-
-with head_l:
+with st.sidebar:
     if logo_b64:
-        brand_html = (
-            f'<div class="brand-row">'
-            f'<img src="data:image/png;base64,{logo_b64}" class="brand-logo" alt="DELIVO" />'
-            f'<div class="app-eyebrow">Analisis Deret Waktu · SARIMA Murni</div>'
-            f'</div>'
+        st.markdown(
+            f'<img src="data:image/png;base64,{logo_b64}" class="sb-logo" alt="DELIVO" />',
+            unsafe_allow_html=True,
         )
     else:
-        brand_html = '<div class="app-eyebrow">DELIVO · Satu Pintu Untuk Semua · SARIMA Murni</div>'
+        st.markdown(
+            '<div class="sb-wordmark">DELIVO</div>'
+            '<div class="sb-tagline">satu pintu untuk semua</div>',
+            unsafe_allow_html=True,
+        )
+
+    st.markdown('<div class="sb-heading">Parameter peramalan</div>', unsafe_allow_html=True)
+
+    horizon = st.slider(
+        "Horizon proyeksi (hari)",
+        min_value=7,
+        max_value=14,
+        value=14,
+        step=7,
+        key="sb_horizon",
+        help="Periode peramalan harian ke depan (default 14 hari sesuai Tabel 3.5 laporan).",
+    )
+    ci_level = st.slider(
+        "Interval kepercayaan (%)",
+        min_value=80,
+        max_value=95,
+        value=95,
+        step=5,
+        key="sb_ci",
+        help="Lebar pita ketidakpastian di sekitar ramalan titik (default 95%).",
+    )
+    show_oos = st.toggle(
+        "Tampilkan validasi CV 21 hari",
+        value=True,
+        key="sb_oos",
+        help="Menampilkan garis prediksi out-of-sample 3-Fold Rolling CV (10–30 Sep 2026).",
+    )
+
+    st.markdown("<div style='height: 0.4rem;'></div>", unsafe_allow_html=True)
+
+    with st.expander("Pengaturan dataset", expanded=False):
+        up = st.file_uploader("Ganti file CSV (opsional)", type=["csv"])
+        if up is not None:
+            st.session_state["uploaded_csv"] = up.getvalue()
+        if st.session_state["uploaded_csv"] is not None:
+            if st.button("Kembali ke data bawaan", width="stretch"):
+                st.session_state["uploaded_csv"] = None
+                st.rerun()
 
     st.markdown(
-        f"""
-        {brand_html}
-        <h1 class="app-title">Peramalan Volume Resi Harian</h1>
-        <p class="app-subtitle">Agen Pengiriman Multi-Ekspedisi Solo · Data Harian Q3 2026 (92 Hari)</p>
-        """,
+        '<div class="sb-note">Seluruh perhitungan dijalankan langsung menggunakan SARIMA murni '
+        'pada target volume resi harian sesuai Laporan Akhir SDT 5 (2026).</div>',
         unsafe_allow_html=True,
     )
 
-with head_r:
-    c_mod, c_hor, c_dat = st.columns([1.55, 0.9, 0.55], vertical_alignment="bottom")
-    with c_mod:
-        selected_model = st.selectbox(
-            "Model SARIMA",
-            options=list(MODEL_SPECS.keys()),
-            index=0,
-            key="sel_model",
-        )
-    with c_hor:
-        horizon = st.selectbox(
-            "Horizon",
-            options=[14, 7],
-            format_func=lambda h: f"{h} Hari",
-            index=0,
-            key="sel_horizon",
-        )
-    with c_dat:
-        with st.popover("Data", width="stretch"):
-            up = st.file_uploader("Ganti dataset CSV (opsional)", type=["csv"])
-            if up is not None:
-                st.session_state["uploaded_csv"] = up.getvalue()
-            if st.session_state["uploaded_csv"] is not None:
-                if st.button("Kembali ke data bawaan", width="stretch"):
-                    st.session_state["uploaded_csv"] = None
-                    st.rerun()
 
+# ==============================================================================
+# MUAT DATA & HITUNG MODEL
+# ==============================================================================
 try:
     df, data_source = load_dataset(st.session_state["uploaded_csv"])
 except Exception as exc:
@@ -841,198 +870,310 @@ except Exception as exc:
 y_tuple = tuple(df["total_resi"].astype(float).tolist())
 dates_tuple = tuple(df["tanggal"].dt.strftime("%Y-%m-%d").tolist())
 
+# Navigasi Atas (Identik dengan Forecast | Pricing | Scenarios di preview.png)
+active_page = segmented_selector(
+    "Navigasi",
+    ["Peramalan", "Data & Ekspedisi", "Validasi Model"],
+    default="Peramalan",
+    key="nav_page",
+)
+
+# Judul Halaman + Subtitle + Pill Pemilih Model (Identik dengan Jackets | Boots | Tents)
+selected_model = st.session_state.get("sel_model_pill", "SARIMA(0,0,0)(0,1,1)7")
+if selected_model not in MODEL_SPECS:
+    selected_model = "SARIMA(0,0,0)(0,1,1)7"
+
+st.markdown(f'<h1 class="page-title">{active_page}</h1>', unsafe_allow_html=True)
+st.markdown(
+    f'<p class="page-subtitle">{selected_model} · {len(df)} hari historis '
+    f'({fmt_tgl(df["tanggal"].iloc[0])} – {fmt_tgl(df["tanggal"].iloc[-1])}) · '
+    f'Proyeksi {horizon} hari · CI {ci_level}%</p>',
+    unsafe_allow_html=True,
+)
+
+selected_model = segmented_selector(
+    "Model SARIMA",
+    list(MODEL_SPECS.keys()),
+    default="SARIMA(0,0,0)(0,1,1)7",
+    key="sel_model_pill",
+)
+
 spec = MODEL_SPECS[selected_model]
 fit_res = fit_sarima_and_forecast(
-    y_tuple, dates_tuple, spec["order"], spec["seasonal_order"], horizon
+    y_tuple, dates_tuple, spec["order"], spec["seasonal_order"], horizon, ci_level
 )
 cv_res = run_3fold_rolling_cv(y_tuple, dates_tuple, spec["order"], spec["seasonal_order"])
 fc_df = fit_res["fc_df"]
 
-st.markdown("<div style='height: 0.65rem;'></div>", unsafe_allow_html=True)
-
-tab_fc, tab_val = st.tabs(["Peramalan & Operasional", "Data & Validasi Model"])
+st.markdown("<div style='height: 0.45rem;'></div>", unsafe_allow_html=True)
 
 
-# ------------------------------------------------------------------------------
-# TAB 1: PERAMALAN & OPERASIONAL
-# ------------------------------------------------------------------------------
-with tab_fc:
+# ==============================================================================
+# HALAMAN 1: PERAMALAN (LAYOUT 1:1 FORECASTING DEMO — 4 KPI -> 3:2 -> 1:1)
+# ==============================================================================
+if active_page == "Peramalan":
     fc_total = float(fc_df["prediksi"].sum())
     fc_mean = float(fc_df["prediksi"].mean())
     peak_row = fc_df.loc[fc_df["prediksi"].idxmax()]
     low_row = fc_df.loc[fc_df["prediksi"].idxmin()]
+    wape_diff = cv_res["wape"] - cv_res["naive_wape"]
 
-    k1, k2, k3, k4 = st.columns(4, gap="medium")
+    wk_spark = df.groupby("dow")["total_resi"].mean().sort_index().tolist()
+    oos_err_spark = (
+        (cv_res["oos_df"]["aktual"] - cv_res["oos_df"]["prediksi"]).abs().tolist()
+        if not cv_res["oos_df"].empty
+        else [0.0]
+    )
+
+    # Baris 1: 4 Kartu KPI dengan Sparkline Bawaan (Identik dengan preview.png)
+    k1, k2, k3, k4 = st.columns(4)
     with k1:
-        render_kpi(
-            f"Proyeksi {horizon} Hari",
-            f"{fmt_id(fc_total, 1)}",
-            f"Rata-rata {fmt_id(fc_mean, 1)} resi/hari",
-            f"{fmt_tgl(fc_df['tanggal'].iloc[0])} – {fmt_tgl(fc_df['tanggal'].iloc[-1])}",
+        st.metric(
+            label=f"Proyeksi {horizon} hari",
+            value=f"{fmt_id(fc_total, 1)}",
+            delta=f"{fmt_id(fc_mean, 1)} resi/hari",
+            delta_color="off",
+            chart_data=fc_df["prediksi"].tolist(),
+            chart_type="bar",
+            border=True,
         )
     with k2:
-        render_kpi(
-            "Hari Puncak",
-            f"{fmt_id(peak_row['prediksi'], 1)}",
-            f"{peak_row['hari']} · CI 95% atas {fmt_id(peak_row['ci_atas'], 1)}",
-            "Siapkan kapasitas penuh",
+        st.metric(
+            label="Hari puncak",
+            value=f"{fmt_id(peak_row['prediksi'], 1)}",
+            delta=f"{peak_row['hari']} · CI atas {fmt_id(peak_row['ci_atas'], 1)}",
+            delta_color="off",
+            chart_data=wk_spark,
+            chart_type="area",
+            border=True,
         )
     with k3:
-        render_kpi(
-            "Hari Terendah",
-            f"{fmt_id(low_row['prediksi'], 1)}",
-            f"{low_row['hari']} · Siklus musiman s = 7",
-            "Shift minimum",
+        st.metric(
+            label="Hari terendah",
+            value=f"{fmt_id(low_row['prediksi'], 1)}",
+            delta=f"{low_row['hari']} · Siklus s = 7",
+            delta_color="off",
+            chart_data=fc_df["ci_atas"].tolist(),
+            chart_type="area",
+            border=True,
         )
     with k4:
-        render_kpi(
-            "Akurasi 3-Fold CV",
-            f"{fmt_id(cv_res['wape'], 2)}%",
-            f"MAE {fmt_id(cv_res['mae'], 2)} · RMSE {fmt_id(cv_res['rmse'], 2)}",
-            f"Naive: {fmt_id(cv_res['naive_wape'], 2)}%",
+        st.metric(
+            label="WAPE 3-Fold CV",
+            value=f"{fmt_id(cv_res['wape'], 2)}%",
+            delta=f"{fmt_id(wape_diff, 2)} pts vs Naive",
+            delta_color="inverse",
+            chart_data=oos_err_spark,
+            chart_type="bar",
+            border=True,
         )
 
-    st.markdown("<div style='height: 1.1rem;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height: 0.5rem;'></div>", unsafe_allow_html=True)
 
-    ch_l, ch_r = st.columns([3.5, 1.0], vertical_alignment="center")
-    with ch_l:
-        render_section_header(
-            f"Aktual Harian & Proyeksi {horizon} Hari ({selected_model})",
-            f"Sumber: {data_source} ({len(df)} hari, {fmt_tgl(df['tanggal'].iloc[0])} – {fmt_tgl(df['tanggal'].iloc[-1])})",
-        )
-    with ch_r:
-        show_oos = st.toggle("Tampilkan garis CV 21 hari", value=True, key="toggle_oos")
+    # Baris 2: Fan Chart (3) + Ringkasan & Rekomendasi (2) — Rasio 3:2
+    fan_col, brief_col = st.columns([3, 2])
 
-    fig_fc = build_forecast_chart(df, fc_df, cv_res["oos_df"], show_oos, selected_model)
-    st.plotly_chart(fig_fc, width="stretch", config={"displayModeBar": False})
+    with fan_col:
+        with st.container(border=True):
+            fh_l, fh_r = st.columns([2.2, 1.4], vertical_alignment="center")
+            with fh_l:
+                card_header(
+                    "Peramalan harian",
+                    f"Estimasi titik, rentang 50%, dan CI {ci_level}% ({selected_model})",
+                )
+            with fh_r:
+                view_win = segmented_selector(
+                    "Rentang",
+                    ["92 Hari", "35 Hari Terakhir"],
+                    default="92 Hari",
+                    key="fan_win",
+                )
+            fig_fan = build_fan_chart(df, fc_df, cv_res["oos_df"], show_oos, ci_level, view_win)
+            st.plotly_chart(fig_fan, width="stretch", config={"displayModeBar": False})
 
-    st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
-
-    col_tbl, col_rec = st.columns([1.35, 1.0], gap="large")
-
-    with col_tbl:
-        th_l, th_r = st.columns([2.2, 1.0], vertical_alignment="center")
-        with th_l:
-            render_section_header(
-                f"Jadwal Proyeksi {horizon} Hari",
-                "Estimasi titik dan interval kepercayaan 95% (resi/hari)",
+    with brief_col:
+        with st.container(border=True):
+            card_header(
+                "Ringkasan operasional",
+                "Rekomendasi tindakan utama sesuai Bab 4.2 laporan",
             )
-        with th_r:
-            csv_export = fc_df.assign(tanggal=fc_df["tanggal"].dt.strftime("%Y-%m-%d")).to_csv(index=False).encode("utf-8")
-            st.download_button(
-                "Unduh CSV",
-                data=csv_export,
-                file_name=f"ramalan_resi_{horizon}hari.csv",
-                mime="text/csv",
+            st.markdown(
+                f"""
+                <div class="brief-item">
+                    <div class="brief-tag">01 · Penjadwalan shift</div>
+                    <div class="brief-title">Alokasi staf berbasis siklus 7 hari</div>
+                    <p class="brief-text">Tempatkan staf penuh pada Senin–Sabtu (puncak {peak_row['hari']} {fmt_id(peak_row['prediksi'], 1)} resi) dan turunkan ke shift minimum pada {low_row['hari']} ({fmt_id(low_row['prediksi'], 1)} resi).</p>
+                </div>
+                <div class="brief-item">
+                    <div class="brief-tag">02 · Jalur sortir</div>
+                    <div class="brief-title">Pemisahan jalur WAHANA dan Lion</div>
+                    <p class="brief-text">WAHANA (42,79%) dan Lion (40,65%) menyumbang 83,44% volume total. Pisahkan meja sortir dan koordinasi penjemputan khusus untuk kedua mitra ini.</p>
+                </div>
+                <div class="brief-item" style="margin-bottom: 0.25rem;">
+                    <div class="brief-tag">03 · Kapasitas siaga</div>
+                    <div class="brief-title">Buffer lonjakan dan kalibrasi bulanan</div>
+                    <p class="brief-text">Jadikan batas atas CI {ci_level}% ({fmt_id(peak_row['ci_atas'], 1)} resi) sebagai acuan kapasitas cadangan dan lakukan kalibrasi ulang SARIMA setiap akhir bulan.</p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+    st.markdown("<div style='height: 0.5rem;'></div>", unsafe_allow_html=True)
+
+    # Baris 3: 2 Kartu Sejajar (Jadwal Proyeksi + Pola Musiman Mingguan)
+    bot_l, bot_r = st.columns(2)
+
+    with bot_l:
+        with st.container(border=True):
+            tl, tr = st.columns([2.2, 1.0], vertical_alignment="center")
+            with tl:
+                card_header(
+                    f"Tabel proyeksi {horizon} hari",
+                    f"Periode {fmt_tgl(fc_df['tanggal'].iloc[0])} – {fmt_tgl(fc_df['tanggal'].iloc[-1])}",
+                )
+            with tr:
+                csv_bytes = fc_df[["tanggal", "hari", "prediksi", "ci_bawah", "ci_atas"]].assign(
+                    tanggal=fc_df["tanggal"].dt.strftime("%Y-%m-%d")
+                ).to_csv(index=False).encode("utf-8")
+                st.download_button(
+                    "Unduh CSV",
+                    data=csv_bytes,
+                    file_name=f"ramalan_delivo_{horizon}hari.csv",
+                    mime="text/csv",
+                    width="stretch",
+                )
+
+            tbl_disp = pd.DataFrame(
+                {
+                    "Tanggal": fc_df["tanggal"].map(fmt_tgl),
+                    "Hari": fc_df["hari"],
+                    "Prediksi": fc_df["prediksi"].round(1),
+                    f"CI {ci_level}% Bawah": fc_df["ci_bawah"].round(1),
+                    f"CI {ci_level}% Atas": fc_df["ci_atas"].round(1),
+                }
+            )
+            max_p = float(max(tbl_disp["Prediksi"].max(), 1.0))
+            st.dataframe(
+                tbl_disp,
                 width="stretch",
+                hide_index=True,
+                height=295,
+                column_config={
+                    "Prediksi": st.column_config.ProgressColumn(
+                        "Prediksi",
+                        format="%.1f",
+                        min_value=0.0,
+                        max_value=round(max_p * 1.15, 1),
+                    ),
+                },
             )
 
-        tbl_disp = pd.DataFrame(
-            {
-                "Tanggal": fc_df["tanggal"].map(fmt_tgl),
-                "Hari": fc_df["hari"],
-                "Prediksi": fc_df["prediksi"].round(1),
-                "CI Bawah": fc_df["ci_bawah"].round(1),
-                "CI Atas": fc_df["ci_atas"].round(1),
-            }
-        )
-        max_pred = float(max(tbl_disp["Prediksi"].max(), 1.0))
-        st.dataframe(
-            tbl_disp,
-            width="stretch",
-            hide_index=True,
-            height=360,
-            column_config={
-                "Prediksi": st.column_config.ProgressColumn(
-                    "Prediksi (Resi)",
-                    format="%.1f",
-                    min_value=0.0,
-                    max_value=round(max_pred * 1.15, 1),
-                ),
-                "CI Bawah": st.column_config.NumberColumn("CI 95% Bawah", format="%.1f"),
-                "CI Atas": st.column_config.NumberColumn("CI 95% Atas", format="%.1f"),
-            },
-        )
-
-    with col_rec:
-        render_section_header(
-            "Rekomendasi Operasional (Bab 4.2)",
-            "Prioritas tindakan berbasis pola musiman dan proyeksi model",
-        )
-        st.markdown(
-            f"""
-            <div class="rec-item">
-                <div class="rec-num">01 · PENJADWALAN SHIFT</div>
-                <div class="rec-head">Alokasi Staf Berbasis Siklus 7 Hari</div>
-                <p class="rec-body">Tempatkan staf penuh pada Senin–Sabtu (khususnya Selasa dan Jumat, puncak {fmt_id(peak_row['prediksi'], 1)} resi) serta turunkan ke shift minimum pada Minggu ({fmt_id(low_row['prediksi'], 1)} resi).</p>
-            </div>
-            <div class="rec-item">
-                <div class="rec-num">02 · JALUR SORTIR</div>
-                <div class="rec-head">Pemisahan Jalur WAHANA dan Lion</div>
-                <p class="rec-body">WAHANA (42,79%) dan Lion (40,65%) menyumbang 83,44% volume total. Pisahkan meja sortir dan koordinasi penjemputan khusus untuk keduanya agar tidak terjadi antrean pada hari puncak.</p>
-            </div>
-            <div class="rec-item">
-                <div class="rec-num">03 · KAPASITAS SIAGA</div>
-                <div class="rec-head">Buffer Lonjakan dan Kalibrasi Bulanan</div>
-                <p class="rec-body">Gunakan batas atas CI 95% ({fmt_id(peak_row['ci_atas'], 1)} resi) sebagai acuan stok bahan kemas dan tenaga cadangan, lalu kalibrasi ulang parameter SARIMA setiap akhir bulan.</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+    with bot_r:
+        with st.container(border=True):
+            card_header(
+                "Pola musiman mingguan (s = 7)",
+                "Rata-rata resi harian Q3 2026: puncak Jumat, terendah Minggu",
+            )
+            st.plotly_chart(build_weekly_chart(df), width="stretch", config={"displayModeBar": False})
 
 
-# ------------------------------------------------------------------------------
-# TAB 2: DATA & VALIDASI MODEL
-# ------------------------------------------------------------------------------
-with tab_val:
+# ==============================================================================
+# HALAMAN 2: DATA & EKSPEDISI
+# ==============================================================================
+elif active_page == "Data & Ekspedisi":
     total_resi = float(df["total_resi"].sum())
     mean_resi = float(df["total_resi"].mean())
     std_resi = float(df["total_resi"].std(ddof=1))
     cv_pct = (std_resi / mean_resi * 100.0) if mean_resi > 0 else 0.0
+    top2_share = (
+        float((df["resi_WAHANA"].sum() + df["resi_Lion"].sum()) / total_resi * 100.0)
+        if ("resi_WAHANA" in df.columns and "resi_Lion" in df.columns and total_resi > 0)
+        else 0.0
+    )
 
-    top2_share = 0.0
-    if "resi_WAHANA" in df.columns and "resi_Lion" in df.columns and total_resi > 0:
-        top2_share = float((df["resi_WAHANA"].sum() + df["resi_Lion"].sum()) / total_resi * 100.0)
-
-    d1, d2, d3, d4 = st.columns(4, gap="medium")
-    with d1:
-        render_kpi("Total Resi Q3", fmt_int(total_resi), f"{len(df)} hari pengamatan (0 null)")
-    with d2:
-        render_kpi("Rata-Rata Harian", fmt_id(mean_resi, 2), f"Median {fmt_id(df['total_resi'].median(), 2)} · SD {fmt_id(std_resi, 2)}")
-    with d3:
-        render_kpi("Konsentrasi Top 2", f"{fmt_id(top2_share, 2)}%", "WAHANA + Lion dari 5 ekspedisi")
-    with d4:
-        render_kpi(
-            "Rentang Harian",
+    k1, k2, k3, k4 = st.columns(4)
+    with k1:
+        st.metric(
+            "Total resi Q3",
+            fmt_int(total_resi),
+            f"{len(df)} hari (0 missing)",
+            delta_color="off",
+            chart_data=df["total_resi"].tail(28).tolist(),
+            chart_type="bar",
+            border=True,
+        )
+    with k2:
+        st.metric(
+            "Rata-rata harian",
+            fmt_id(mean_resi, 2),
+            f"Median {fmt_id(df['total_resi'].median(), 2)} · SD {fmt_id(std_resi, 2)}",
+            delta_color="off",
+            chart_data=df["total_resi"].rolling(7).mean().dropna().tolist(),
+            chart_type="area",
+            border=True,
+        )
+    with k3:
+        st.metric(
+            "Konsentrasi Top 2",
+            f"{fmt_id(top2_share, 2)}%",
+            "WAHANA + Lion",
+            delta_color="off",
+            border=True,
+        )
+    with k4:
+        st.metric(
+            "Rentang harian",
             f"{fmt_int(df['total_resi'].min())} – {fmt_int(df['total_resi'].max())}",
-            f"Koefisien variasi (CV) {fmt_id(cv_pct, 2)}%",
+            f"CV {fmt_id(cv_pct, 2)}%",
+            delta_color="off",
+            border=True,
         )
 
-    st.markdown("<div style='height: 1.1rem;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height: 0.5rem;'></div>", unsafe_allow_html=True)
 
-    g1, g2 = st.columns(2, gap="large")
-    with g1:
-        render_section_header(
-            "Pola Musiman Mingguan (s = 7)",
-            "Rata-rata volume resi per hari; Jumat tertinggi, Minggu turun tajam",
-        )
-        st.plotly_chart(build_weekly_chart(df), width="stretch", config={"displayModeBar": False})
+    c_l, c_r = st.columns([3, 2])
+    with c_l:
+        with st.container(border=True):
+            card_header(
+                "Kontribusi 5 mitra ekspedisi (Tabel 3.1)",
+                "Volume total Q3 2026 didominasi WAHANA (42,79%) dan Lion (40,65%)",
+            )
+            st.plotly_chart(build_courier_chart(df), width="stretch", config={"displayModeBar": False})
 
-    with g2:
-        render_section_header(
-            "Kontribusi 5 Mitra Ekspedisi (Tabel 3.1)",
-            "Distribusi volume resi Q3 2026 didominasi WAHANA dan Lion",
-        )
-        st.plotly_chart(build_courier_chart(df), width="stretch", config={"displayModeBar": False})
+    with c_r:
+        with st.container(border=True):
+            card_header(
+                "Ringkasan bulanan Q3 2026",
+                "Pertumbuhan volume resi dari Juli ke September 2026",
+            )
+            m_df = (
+                df.assign(bln=df["tanggal"].dt.month)
+                .groupby("bln", as_index=False)
+                .agg(Hari=("total_resi", "count"), Total=("total_resi", "sum"), Rata=("total_resi", "mean"))
+                .sort_values("bln")
+            )
+            m_disp = pd.DataFrame(
+                {
+                    "Bulan": m_df["bln"].map(BULAN_ID),
+                    "Hari": m_df["Hari"],
+                    "Total Resi": m_df["Total"].map(fmt_int),
+                    "Rata/Hari": m_df["Rata"].map(lambda v: fmt_id(v, 2)),
+                }
+            )
+            st.dataframe(m_disp, width="stretch", hide_index=True)
+            st.caption(
+                f"Sumber data aktif: {data_source}. Tanggal 17 Agustus tercatat 0 resi karena libur nasional."
+            )
 
-    st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
 
-    ev1, ev2 = st.columns([1.25, 1.0], gap="large")
-
+# ==============================================================================
+# HALAMAN 3: VALIDASI MODEL (SIDANG AKADEMIK)
+# ==============================================================================
+else:
     cand_rows = []
     bench_rows = []
     for name, sp in MODEL_SPECS.items():
-        fr = fit_sarima_and_forecast(y_tuple, dates_tuple, sp["order"], sp["seasonal_order"], 14)
+        fr = fit_sarima_and_forecast(y_tuple, dates_tuple, sp["order"], sp["seasonal_order"], 14, 95)
         cr = run_3fold_rolling_cv(y_tuple, dates_tuple, sp["order"], sp["seasonal_order"])
         cand_rows.append(
             {
@@ -1064,30 +1205,32 @@ with tab_val:
         }
     )
 
-    with ev1:
-        render_section_header(
-            "Perbandingan 3 Kandidat SARIMA Murni (Tabel 3.3)",
-            "Seleksi berdasarkan AIC/BIC terendah, residual white noise, dan CV WAPE",
-        )
-        st.dataframe(pd.DataFrame(cand_rows), width="stretch", hide_index=True)
+    v1, v2 = st.columns([3, 2])
+    with v1:
+        with st.container(border=True):
+            card_header(
+                "Kandidat teratas SARIMA murni (Tabel 3.3)",
+                "Seleksi berdasarkan AIC/BIC terendah, white noise, dan CV WAPE",
+            )
+            st.dataframe(pd.DataFrame(cand_rows), width="stretch", hide_index=True)
 
-    with ev2:
-        render_section_header(
-            "Validasi 3-Fold Rolling CV (21 Hari Uji)",
-            "Perbandingan akurasi out-of-sample terhadap baseline Seasonal Naive",
-        )
-        st.dataframe(pd.DataFrame(bench_rows), width="stretch", hide_index=True)
+    with v2:
+        with st.container(border=True):
+            card_header(
+                "Validasi 3-Fold Rolling CV (21 hari uji)",
+                "Perbandingan akurasi out-of-sample terhadap Seasonal Naive",
+            )
+            st.dataframe(pd.DataFrame(bench_rows), width="stretch", hide_index=True)
 
-    st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height: 0.5rem;'></div>", unsafe_allow_html=True)
 
-    with st.expander("Detail Teknis: Uji Stasioneritas, Parameter Model, Diagnostik Residual, dan ACF", expanded=False):
-        t_stat, t_par = st.columns([1.2, 1.0], gap="large")
+    with st.expander("Detail teknis: uji stasioneritas, parameter model, diagnostik residual, dan ACF", expanded=False):
+        t_stat, t_par = st.columns([1.2, 1.0])
         with t_stat:
-            render_section_header("Uji Stasioneritas ADF & KPSS (Tabel 3.2)")
+            card_header("Uji stasioneritas ADF & KPSS (Tabel 3.2)")
             st.dataframe(compute_stationarity(y_tuple), width="stretch", hide_index=True)
-
         with t_par:
-            render_section_header(f"Estimasi Parameter — {selected_model}")
+            card_header(f"Estimasi parameter — {selected_model}")
             p_disp = fit_res["params_df"].copy()
             p_disp["Estimasi"] = p_disp["Estimasi"].map(lambda v: fmt_id(v, 4))
             p_disp["Std. Error"] = p_disp["Std. Error"].map(lambda v: fmt_id(v, 4))
@@ -1095,7 +1238,7 @@ with tab_val:
             p_disp["p-Value"] = p_disp["p-Value"].map(lambda v: "< 0,0001" if v < 0.0001 else fmt_id(v, 4))
             st.dataframe(p_disp, width="stretch", hide_index=True)
 
-        st.markdown("<div style='height: 0.6rem;'></div>", unsafe_allow_html=True)
+        st.markdown("<div style='height: 0.5rem;'></div>", unsafe_allow_html=True)
 
         dg = fit_res["diag"]
         diag_df = pd.DataFrame(
@@ -1104,19 +1247,19 @@ with tab_val:
                     "Uji Diagnostik": "Ljung-Box (Lag 7 / Lag 14)",
                     "Statistik": f"{fmt_id(dg['lb7_stat'], 2)} / {fmt_id(dg['lb14_stat'], 2)}",
                     "p-Value": f"{fmt_id(dg['lb7_p'], 4)} / {fmt_id(dg['lb14_p'], 4)}",
-                    "Kesimpulan": "White noise (bebas autokorelasi)" if (dg["lb7_p"] > 0.05 and dg["lb14_p"] > 0.05) else "Ada autokorelasi sisa",
+                    "Kesimpulan": "White noise" if (dg["lb7_p"] > 0.05 and dg["lb14_p"] > 0.05) else "Ada autokorelasi sisa",
                 },
                 {
                     "Uji Diagnostik": "Engle ARCH-LM (Lag 1 / Lag 7)",
                     "Statistik": f"{fmt_id(dg['arch1_stat'], 2)} / {fmt_id(dg['arch7_stat'], 2)}",
                     "p-Value": f"{fmt_id(dg['arch1_p'], 4)} / {fmt_id(dg['arch7_p'], 4)}",
-                    "Kesimpulan": "Homoskedastis (bebas efek ARCH)" if (dg["arch1_p"] > 0.05 and dg["arch7_p"] > 0.05) else "Terindikasi efek ARCH",
+                    "Kesimpulan": "Homoskedastis" if (dg["arch1_p"] > 0.05 and dg["arch7_p"] > 0.05) else "Efek ARCH",
                 },
                 {
                     "Uji Diagnostik": "McLeod-Li (Lag 7 / Lag 14)",
                     "Statistik": f"{fmt_id(dg['ml7_stat'], 2)} / {fmt_id(dg['ml14_stat'], 2)}",
                     "p-Value": f"{fmt_id(dg['ml7_p'], 4)} / {fmt_id(dg['ml14_p'], 4)}",
-                    "Kesimpulan": "Varians residual stabil" if (dg["ml7_p"] > 0.05 and dg["ml14_p"] > 0.05) else "Ada dependensi kuadrat",
+                    "Kesimpulan": "Varians stabil" if (dg["ml7_p"] > 0.05 and dg["ml14_p"] > 0.05) else "Dependensi kuadrat",
                 },
                 {
                     "Uji Diagnostik": "Jarque-Bera (Normalitas)",
@@ -1126,16 +1269,16 @@ with tab_val:
                 },
             ]
         )
-        render_section_header(f"Uji Diagnostik Residual Pasca Burn-In (n = {dg['n_resid']}, Tabel 3.4)")
+        card_header(f"Uji diagnostik residual pasca burn-in (n = {dg['n_resid']}, Tabel 3.4)")
         st.dataframe(diag_df, width="stretch", hide_index=True)
 
-        st.markdown("<div style='height: 0.6rem;'></div>", unsafe_allow_html=True)
+        st.markdown("<div style='height: 0.5rem;'></div>", unsafe_allow_html=True)
 
-        a1, a2 = st.columns(2, gap="large")
+        a1, a2 = st.columns(2)
         with a1:
-            render_section_header("ACF Diff Musiman Lag 7 (Lag 1–14)")
+            card_header("ACF diff musiman lag 7 (lag 1–14)")
             y_d7 = df["total_resi"].diff(7).dropna().to_numpy(dtype=float)
             st.plotly_chart(build_acf_chart(y_d7, nlags=14, title_y="ACF"), width="stretch", config={"displayModeBar": False})
         with a2:
-            render_section_header(f"ACF Residual {selected_model} (Lag 1–14)")
+            card_header(f"ACF residual {selected_model} (lag 1–14)")
             st.plotly_chart(build_acf_chart(fit_res["resid"], nlags=14, title_y="ACF Residual"), width="stretch", config={"displayModeBar": False})
