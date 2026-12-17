@@ -671,8 +671,8 @@ def run_holdout_eval(y_values: tuple, is_omzet: bool = False):
 # Path aset & fallback logo DELIVO (base64 agar tetap tampil walau file gambar belum ada)
 BASE_DIR = Path(__file__).resolve().parent
 DATA_CANDIDATES = [
-    BASE_DIR / "dataset_final_harian_92hari.csv",
-    Path("dataset_final_harian_92hari.csv"),
+    BASE_DIR / "dataset_harian_delivo.csv",
+    Path("dataset_harian_delivo.csv"),
 ]
 LOGO_CANDIDATES = [
     BASE_DIR / "Logo DELIVO.png",
@@ -694,7 +694,7 @@ EMBEDDED_LOGO_B64 = (
     "oG+8f0nfllj/u3pMQnawhX7/r2GDaH+KZm3Yo4L83cX96dQw+e0AAAASj0lEQVR42u2ci3vaVpbAhYSEkAQICQksIckSIOyA"
     "wQ9RICF2MnGapCaxY8fJGGzcyaSdPjI7s93t7rS7k6Zt0tntzv7Pc+6VsHm6duqm/aacL+58SBdx9dN536shiJnM5NKFJGcM"
     "foDQDMGYVC1bqW5n5BmgCWL/hmXjxZp1K9yIzmiM2FJmc65cLBYjkbu3V669O+MzTEdYRnQSodCdu+9trdxjZkwGRcF0ihQd"
-    "eu/u7b2tGZ5B1Ym2SwGdW7dX1+7vPXh35pdP6aQ2fTqSsp3bunV/a29H/tVTMQqO4xQKBkl4S3NL6XQxLjIMId9d29pa+dU7"
+    "eu/u7b2tGZ5B1Ym2SwGdW7dX1+7vPXh35pdP6aQ2fTqSsp3bunV/a29H/tVTMQqO4xQKBkl4S3NL6XQxLjIMId9d29pa+dU7"`
     "Zu/KwpX5+YWFRTf/cBnRiRdVIhUF09ra2iF/5dZk7s4jOlcQoV1Mp2jbkcqt1dzag717v/KEUD54BGjm55H27IPbATpsXKoK"
     "ei53f2XrojGLHJZzDRodfea3h0+eMXTSYfKCdRJkOL/ZXfDZLCDDmiuD7rBilc/lcitbAvdPU6yhiXAyk1JVNcXI5/xKY2n5"
     "8SJ2OwuLi49Kc3NL5XSxmKRCudztvVvOhW6O8czwgFSOJ7l0eWjMgKj4tNr/6E34aebkpAGfGoI5bSjpwWGhwg2g4VKCYom1"
@@ -796,7 +796,7 @@ def load_logo_b64() -> str:
 
 
 # Sidebar
-DATA_PATH = next((p for p in DATA_CANDIDATES if p.exists()), Path("dataset_final_harian_92hari.csv"))
+DATA_PATH = next((p for p in DATA_CANDIDATES if p.exists()), Path("dataset_harian_delivo.csv"))
 LOGO_B64 = load_logo_b64()
 
 with st.sidebar:
@@ -821,14 +821,14 @@ with st.sidebar:
     if DATA_PATH.exists():
         df_source = DATA_PATH
         st.markdown(
-            '<div class="dataset-pill"><span>dataset_final_harian_92hari.csv</span>'
+            f'<div class="dataset-pill"><span>{DATA_PATH.name}</span>'
             '<span style="color:#16A34A;font-weight:700;">Aktif</span></div>',
             unsafe_allow_html=True,
         )
     else:
         uploaded = st.file_uploader("Unggah dataset CSV", type=["csv"], label_visibility="collapsed")
         if uploaded is None:
-            st.warning("Letakkan `dataset_final_harian_92hari.csv` di folder yang sama dengan `adw_app.py`, atau unggah di atas.")
+            st.warning("Letakkan `dataset_harian_delivo.csv` di folder yang sama dengan `adw_app.py`, atau unggah di atas.")
             st.stop()
         df_source = uploaded
         st.markdown(
