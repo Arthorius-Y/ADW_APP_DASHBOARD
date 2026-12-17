@@ -46,20 +46,20 @@ st.markdown(
         background-color: {BG_SIDEBAR};
         border-right: 1px solid {BORDER};
     }}
-    /* 1. Buat bar header atas transparan */
+    /* 1. Bar header atas transparan */
     header[data-testid="stHeader"],
     .stAppHeader {{
         background: transparent !important;
         background-color: rgba(0, 0, 0, 0) !important;
     }}
-    /* 2. Beri ruang atas agar seluruh tab turun bersih di bawah header */
+    /* 2. Ruang atas agar tab turun bersih di bawah header */
     .block-container,
     .stMainBlockContainer {{
         padding-top: 3.75rem !important;
         padding-bottom: 2.5rem;
         max-width: 1280px;
     }}
-    /* Gaya Tab Navigasi (override warna merah bawaan Streamlit) */
+    /* 3. Gaya Tab Navigasi (override warna merah bawaan Streamlit) */
     div[data-baseweb="tab-list"] {{
         gap: 0.4rem;
         border-bottom: 1px solid {BORDER};
@@ -94,6 +94,66 @@ st.markdown(
     div[data-baseweb="tab-border"] {{
         background-color: {BORDER} !important;
     }}
+    /* 4. Filter Kurir (st.segmented_control) -> Pill Biru Delivo */
+    div[data-testid="stButtonGroup"],
+    div[data-baseweb="button-group"] {{
+        display: inline-flex !important;
+        flex-wrap: wrap !important;
+        gap: 0.25rem !important;
+        background: #FFFFFF !important;
+        border: 1px solid {BORDER} !important;
+        border-radius: 999px !important;
+        padding: 0.22rem !important;
+        margin-bottom: 0.55rem !important;
+    }}
+    div[data-testid="stButtonGroup"] button,
+    div[data-baseweb="button-group"] button {{
+        border: 1px solid transparent !important;
+        border-radius: 999px !important;
+        background: transparent !important;
+        color: #475569 !important;
+        font-family: 'Inter', sans-serif !important;
+        font-size: 0.85rem !important;
+        font-weight: 500 !important;
+        padding: 0.3rem 0.9rem !important;
+        min-height: 2rem !important;
+        box-shadow: none !important;
+        transition: all 0.15s ease;
+    }}
+    div[data-testid="stButtonGroup"] button:hover,
+    div[data-baseweb="button-group"] button:hover {{
+        background: #F1F4FB !important;
+        color: {NAVY} !important;
+    }}
+    div[data-testid="stButtonGroup"] button[aria-checked="true"],
+    div[data-testid="stButtonGroup"] button[aria-pressed="true"],
+    button[data-testid="stBaseButton-segmented_controlActive"],
+    button[kind="segmented_controlActive"] {{
+        background: #EEF2FF !important;
+        border: 1.5px solid {ROYAL} !important;
+        color: {ROYAL} !important;
+        font-weight: 600 !important;
+    }}
+    div[data-testid="stButtonGroup"] button[aria-checked="true"] p,
+    div[data-testid="stButtonGroup"] button[aria-pressed="true"] p,
+    button[data-testid="stBaseButton-segmented_controlActive"] p,
+    button[kind="segmented_controlActive"] p {{
+        color: {ROYAL} !important;
+        font-weight: 600 !important;
+    }}
+    /* 5. Kartu Kontainer Streamlit (membungkus teks + sparkline menyatu) */
+    div[data-testid="stVerticalBlockBorderWrapper"] {{
+        background-color: #FFFFFF !important;
+        border: 1px solid {BORDER} !important;
+        border-radius: 14px !important;
+    }}
+    div[class*="st-key-kpi_"] {{
+        background-color: #FFFFFF;
+        border-radius: 14px;
+    }}
+    div[class*="st-key-kpi_"] [data-testid="stVerticalBlock"] {{
+        gap: 0.35rem !important;
+    }}
     /* Judul Halaman */
     .page-title {{
         font-size: 1.85rem;
@@ -105,15 +165,18 @@ st.markdown(
     .page-sub {{
         font-size: 0.92rem;
         color: {MUTED};
-        margin-bottom: 1.1rem;
+        margin-bottom: 0.95rem;
     }}
-    /* Kartu Putih */
+    /* Kartu Putih (untuk kartu tanpa sparkline di Tab 2 & Tab 4) */
     .delivo-card {{
         background: #FFFFFF;
         border: 1px solid {BORDER};
         border-radius: 14px;
         padding: 1rem 1.15rem;
         height: 100%;
+    }}
+    .kpi-inner {{
+        padding: 0.15rem 0.1rem 0 0.1rem;
     }}
     .card-label {{
         font-size: 0.82rem;
@@ -204,6 +267,69 @@ def kpi_card_html(label: str, value: str, badge_text: str, bg=BLUE_BG, txt=BLUE_
     )
 
 
+def render_kpi_with_sparkline(
+    card_id: str,
+    label: str,
+    value: str,
+    badge_text: str,
+    values: pd.Series,
+    kind: str = "area",
+    color: str = ROYAL,
+    bg: str = BLUE_BG,
+    txt: str = BLUE_TXT,
+) -> None:
+    """Kartu KPI utuh: label, angka, badge, dan sparkline di dalam satu border."""
+    with st.container(border=True, key=f"kpi_{card_id}"):
+        st.markdown(
+            f'<div class="kpi-inner">'
+            f'  <div class="card-label">{label}</div>'
+            f'  <div class="card-value">{value}</div>'
+            f'  <span class="pill" style="background:{bg};color:{txt};">{badge_text}</span>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+        clean_vals = pd.to_numeric(values, errors="coerce").dropna()
+        fig = go.Figure()
+        fill_color = "rgba(40,47,142,0.14)" if color == ROYAL else "rgba(100,116,139,0.16)"
+        if kind == "bar":
+            fig.add_trace(
+                go.Bar(
+                    y=clean_vals,
+                    marker_color=color,
+                    marker_line_width=0,
+                    hovertemplate="%{y:,.1f}<extra></extra>",
+                )
+            )
+        else:
+            fig.add_trace(
+                go.Scatter(
+                    y=clean_vals,
+                    mode="lines",
+                    line=dict(color=color, width=2, shape="spline", smoothing=0.9),
+                    fill="tozeroy",
+                    fillcolor=fill_color,
+                    hovertemplate="%{y:,.1f}<extra></extra>",
+                )
+            )
+        y_max = float(clean_vals.max()) * 1.18 if len(clean_vals) > 0 and float(clean_vals.max()) > 0 else 1.0
+        fig.update_layout(
+            height=56,
+            margin=dict(l=0, r=0, t=6, b=2),
+            bargap=0.35,
+            xaxis=dict(visible=False, fixedrange=True),
+            yaxis=dict(visible=False, fixedrange=True, range=[0, y_max]),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            showlegend=False,
+        )
+        st.plotly_chart(
+            fig,
+            use_container_width=True,
+            config={"displayModeBar": False},
+            key=f"spark_{card_id}",
+        )
+
+
 def courier_selector(key_suffix: str) -> str:
     options = ["Semua Kurir", "Lion", "WAHANA", "JNE", "JNT", "TIKI"]
     if hasattr(st, "segmented_control"):
@@ -223,32 +349,6 @@ def courier_selector(key_suffix: str) -> str:
         label_visibility="collapsed",
         key=f"rad_{key_suffix}",
     )
-
-
-def render_sparkline(values: pd.Series, kind: str = "area", color: str = ROYAL) -> None:
-    fig = go.Figure()
-    if kind == "bar":
-        fig.add_trace(go.Bar(y=values, marker_color=color, marker_line_width=0))
-    else:
-        fig.add_trace(
-            go.Scatter(
-                y=values,
-                mode="lines",
-                line=dict(color=color, width=1.8),
-                fill="tozeroy",
-                fillcolor="rgba(40,47,142,0.12)",
-            )
-        )
-    fig.update_layout(
-        height=44,
-        margin=dict(l=0, r=0, t=0, b=0),
-        xaxis=dict(visible=False),
-        yaxis=dict(visible=False),
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        showlegend=False,
-    )
-    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
 
 # ── Konstanta Hari & Bulan Indonesia (Bebas Masalah Locale OS) ─────────────────
@@ -502,9 +602,15 @@ with tab1:
         badge_resi = f"Rata-rata {fmt_id(s_resi.mean(), 1)}/hr"
         val_omz = f"Rp {fmt_id(s_omz.sum(), 2)} Jt"
         badge_omz = f"Lion {fmt_id(lion_share, 1)}%"
-        val_berat = f"{fmt_id(df['total_berat_kg'].mean(), 1)} kg/hr" if "total_berat_kg" in df.columns else "-"
-        badge_berat = f"Median {fmt_id(s_resi.median(), 1)} resi"
-        s_berat = df["total_berat_kg"] if "total_berat_kg" in df.columns else s_resi
+        if "total_berat_kg" in df.columns:
+            s_berat = df["total_berat_kg"].astype(float)
+            val_berat = f"{fmt_id(s_berat.mean(), 1)} kg/hr"
+            badge_berat = f"Median {fmt_id(s_berat.median(), 1)} kg/hr"
+        else:
+            s_berat = s_resi
+            val_berat = "-"
+            badge_berat = "Data berat tidak tersedia"
+        lbl3 = "Rata-rata Berat"
     else:
         s_resi = df[f"resi_{kurir_t1}"].astype(float)
         s_omz = df[f"omzet_{kurir_t1}"].astype(float) / 1e6
@@ -516,20 +622,17 @@ with tab1:
         val_berat = f"Rp {fmt_id(avg_per_resi / 1000, 1)} Rb"
         badge_berat = "Rata-rata omzet/resi"
         s_berat = s_omz
+        lbl3 = "Nilai per Resi"
 
     c1, c2, c3 = st.columns(3)
     with c1:
-        st.markdown(kpi_card_html(f"Total Resi ({n_days} Hr)", val_resi, badge_resi), unsafe_allow_html=True)
-        render_sparkline(s_resi.tail(20), kind="bar", color=ROYAL)
+        render_kpi_with_sparkline("t1_resi", f"Total Resi ({n_days} Hr)", val_resi, badge_resi, s_resi.tail(20), kind="bar", color=ROYAL)
     with c2:
-        st.markdown(kpi_card_html(f"Total Omzet ({n_days} Hr)", val_omz, badge_omz), unsafe_allow_html=True)
-        render_sparkline(s_omz.tail(20), kind="area", color=ROYAL)
+        render_kpi_with_sparkline("t1_omz", f"Total Omzet ({n_days} Hr)", val_omz, badge_omz, s_omz.tail(20), kind="area", color=ROYAL)
     with c3:
-        lbl3 = "Rata-rata Berat" if kurir_t1 == "Semua Kurir" else "Nilai per Resi"
-        st.markdown(kpi_card_html(lbl3, val_berat, badge_berat, bg=BLUE_BG, txt="#475569"), unsafe_allow_html=True)
-        render_sparkline(s_berat.tail(20), kind="area", color="#64748B")
+        render_kpi_with_sparkline("t1_berat", lbl3, val_berat, badge_berat, s_berat.tail(20), kind="area", color="#64748B", bg="#EEF2F9", txt="#475569")
 
-    st.markdown("<div style='height:0.6rem;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
     col_l, col_r = st.columns(2)
 
     with col_l:
@@ -758,25 +861,13 @@ with tab3:
 
     k1, k2, k3 = st.columns(3)
     with k1:
-        st.markdown(kpi_card_html(f"Proyeksi Resi ({horizon} Hr)", fmt_id(r_mean.sum(), 1), badge_wape), unsafe_allow_html=True)
-        render_sparkline(pd.Series(r_mean), kind="bar", color=ROYAL)
+        render_kpi_with_sparkline("t3_resi", f"Proyeksi Resi ({horizon} Hr)", fmt_id(r_mean.sum(), 1), badge_wape, pd.Series(r_mean), kind="bar", color=ROYAL)
     with k2:
-        st.markdown(kpi_card_html(f"Proyeksi Omzet ({horizon} Hr)", f"Rp {fmt_id(o_mean.sum(), 2)} Jt", "SARIMA Omzet"), unsafe_allow_html=True)
-        render_sparkline(pd.Series(o_mean), kind="area", color=ROYAL)
+        render_kpi_with_sparkline("t3_omz", f"Proyeksi Omzet ({horizon} Hr)", f"Rp {fmt_id(o_mean.sum(), 2)} Jt", "SARIMA Omzet", pd.Series(o_mean), kind="area", color=ROYAL)
     with k3:
-        st.markdown(
-            kpi_card_html(
-                "Total Data Historis",
-                f"{fmt_id(y_resi.sum(), 0)} resi",
-                f"Rp {fmt_id(y_omz.sum(), 2)} Jt",
-                bg=BLUE_BG,
-                txt="#475569",
-            ),
-            unsafe_allow_html=True,
-        )
-        render_sparkline(y_resi.tail(20), kind="area", color="#64748B")
+        render_kpi_with_sparkline("t3_hist", "Total Data Historis", f"{fmt_id(y_resi.sum(), 0)} resi", f"Rp {fmt_id(y_omz.sum(), 2)} Jt", y_resi.tail(20), kind="area", color="#64748B", bg="#EEF2F9", txt="#475569")
 
-    st.markdown("<div style='height:0.6rem;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
     with st.container(border=True):
         hdr_l, hdr_r = st.columns([3, 1])
         with hdr_l:
