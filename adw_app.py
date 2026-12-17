@@ -8,11 +8,11 @@ from scipy import stats
 from statsmodels.stats.diagnostic import acorr_ljungbox, het_arch
 from statsmodels.tsa.seasonal import seasonal_decompose
 from statsmodels.tsa.statespace.sarimax import SARIMAX
-from statsmodels.tsa.stattools import adfuller
+from statsmodels.tsa.stattools import acf, adfuller, pacf
 
 # Konfigurasi halaman
 st.set_page_config(
-    page_title="Delivo: Analisis & Peramalan Multi-Kurir Solo",
+    page_title="Delivo: Analisis & Peramalan Multi-Ekspedisi Solo",
     page_icon=":material/inventory_2:",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -95,7 +95,7 @@ st.markdown(
     div[data-baseweb="tab-border"] {{
         background-color: {BORDER} !important;
     }}
-    /* 4. Filter Kurir & Rentang Waktu (st.segmented_control) -> Pill Biru Delivo */
+    /* 4. Filter Ekspedisi & Rentang Waktu (st.segmented_control) -> Pill Biru Delivo */
     div[data-testid="stButtonGroup"],
     div[data-baseweb="button-group"] {{
         display: inline-flex !important;
@@ -457,21 +457,85 @@ def build_trend_figure(
     return fig, stats_line
 
 
+def build_acf_pacf_figure(series: pd.Series, kind: str = "ACF", nlags: int = 21, height: int = 270) -> go.Figure:
+    """Plot ACF atau PACF dengan batas signifikansi 95% dan sorotan lag musiman kelipatan 7."""
+    s = series.dropna().astype(float)
+    n = len(s)
+    max_lags = min(nlags, max(1, n // 2 - 1))
+    if kind == "ACF":
+        vals = acf(s, nlags=max_lags, fft=False)[1:]
+    else:
+        vals = pacf(s, nlags=max_lags, method="ywm")[1:]
+    lags = list(range(1, len(vals) + 1))
+    ci = 1.96 / np.sqrt(n) if n > 0 else 0.0
+    bar_colors = [ORANGE if (lg % 7 == 0) else ROYAL for lg in lags]
+
+    fig = go.Figure()
+    fig.add_hrect(
+        y0=-ci, y1=ci,
+        fillcolor="rgba(40,47,142,0.08)",
+        line_width=0,
+    )
+    fig.add_hline(y=ci, line_dash="dash", line_color="#94A3B8", line_width=1)
+    fig.add_hline(y=-ci, line_dash="dash", line_color="#94A3B8", line_width=1)
+    fig.add_trace(
+        go.Bar(
+            x=lags,
+            y=vals,
+            width=0.32,
+            marker_color=bar_colors,
+            marker_line_width=0,
+            hovertemplate="Lag %{x}: %{y:.3f}<extra></extra>",
+            showlegend=False,
+        )
+    )
+    fig.add_trace(go.Bar(x=[None], y=[None], marker_color=ROYAL, name="Lag biasa"))
+    fig.add_trace(go.Bar(x=[None], y=[None], marker_color=ORANGE, name="Lag musiman (7, 14, 21)"))
+    y_lim = max(1.05, float(np.max(np.abs(vals))) * 1.15) if len(vals) > 0 else 1.05
+    fig.update_layout(
+        height=height,
+        margin=dict(l=10, r=14, t=28, b=10),
+        separators=",.",
+        paper_bgcolor="#FFFFFF",
+        plot_bgcolor="#FFFFFF",
+        font=dict(family="Inter, sans-serif", color=NAVY, size=11),
+        xaxis=dict(
+            title=dict(text="Lag", font=dict(size=11, color="#475569")),
+            dtick=1 if max_lags <= 14 else 2,
+            showline=True,
+            linecolor="#CBD5E1",
+            ticks="outside",
+            tickcolor="#CBD5E1",
+        ),
+        yaxis=dict(
+            title=dict(text=kind, font=dict(size=11, color="#475569")),
+            range=[-y_lim, y_lim],
+            gridcolor="#EEF2F9",
+            showline=True,
+            linecolor="#CBD5E1",
+            zeroline=True,
+            zerolinecolor="#94A3B8",
+        ),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=10)),
+    )
+    return fig
+
+
 def courier_selector(key_suffix: str) -> str:
-    options = ["Semua Kurir", "Lion", "WAHANA", "JNE", "JNT", "TIKI"]
+    options = ["Semua Ekspedisi", "Lion", "WAHANA", "JNE", "JNT", "TIKI"]
     if hasattr(st, "segmented_control"):
         selected = st.segmented_control(
-            "Filter kurir",
+            "Filter ekspedisi",
             options,
-            default=st.session_state.get("kurir_aktif", "Semua Kurir"),
+            default=st.session_state.get("kurir_aktif", "Semua Ekspedisi"),
             label_visibility="collapsed",
             key=f"seg_{key_suffix}",
         )
-        return selected if selected else "Semua Kurir"
+        return selected if selected else "Semua Ekspedisi"
     return st.radio(
-        "Filter kurir",
+        "Filter ekspedisi",
         options,
-        index=options.index(st.session_state.get("kurir_aktif", "Semua Kurir")),
+        index=options.index(st.session_state.get("kurir_aktif", "Semua Ekspedisi")),
         horizontal=True,
         label_visibility="collapsed",
         key=f"rad_{key_suffix}",
@@ -526,7 +590,7 @@ def load_data(file_source) -> pd.DataFrame:
     return df
 
 
-# Pemodelan dan validasi
+# Pemodelan
 @st.cache_data
 def run_model_selection(y_train_values: tuple):
     y_train = pd.Series(y_train_values, dtype=float)
@@ -569,52 +633,29 @@ def run_model_selection(y_train_values: tuple):
 
 
 @st.cache_data
-def run_rolling_cv(df_raw: pd.DataFrame, target_col: str = "total_resi", test_len: int = 7, n_folds: int = 3):
-    y = df_raw[target_col].astype(float).reset_index(drop=True)
-    X = df_raw[["is_holiday", "is_payday"]].astype(float).reset_index(drop=True)
-    total_n = len(y)
-    results = {"SARIMA(0,0,0)(0,1,1)7": ([], []), "SARIMAX + is_holiday + is_payday": ([], [])}
+def run_holdout_eval(y_values: tuple, exog_holiday: tuple, exog_payday: tuple, is_omzet: bool = False):
+    """Evaluasi out-of-sample pada 20% data terakhir menggunakan split 80/20."""
+    y = pd.Series(y_values, dtype=float)
+    train_n = int(np.floor(0.8 * len(y)))
+    y_tr, y_te = y.iloc[:train_n], y.iloc[train_n:]
+    steps = len(y_te)
 
-    for k in range(n_folds, 0, -1):
-        split_end = total_n - k * test_len
-        y_tr, y_te = y.iloc[:split_end], y.iloc[split_end:split_end + test_len]
-        X_tr, X_te = X.iloc[:split_end], X.iloc[split_end:split_end + test_len]
+    if is_omzet:
+        model = SARIMAX(y_tr, order=(0, 0, 0), seasonal_order=(1, 1, 1, 7)).fit(disp=False)
+        pred = np.maximum(0, model.get_forecast(steps=steps).predicted_mean.values)
+    else:
+        X = pd.DataFrame({"is_holiday": exog_holiday, "is_payday": exog_payday}, dtype=float)
+        model = SARIMAX(y_tr, exog=X.iloc[:train_n], order=(0, 0, 0), seasonal_order=(0, 1, 1, 7)).fit(disp=False)
+        pred = np.maximum(0, model.get_forecast(steps=steps, exog=X.iloc[train_n:]).predicted_mean.values)
 
-        m_base = SARIMAX(y_tr, order=(0, 0, 0), seasonal_order=(0, 1, 1, 7)).fit(disp=False)
-        p_base = np.maximum(0, m_base.get_forecast(steps=test_len).predicted_mean.values)
-        results["SARIMA(0,0,0)(0,1,1)7"][0].extend(y_te.values)
-        results["SARIMA(0,0,0)(0,1,1)7"][1].extend(p_base)
+    actual = y_te.values
+    err = actual - pred
+    mae = float(np.mean(np.abs(err)))
+    rmse = float(np.sqrt(np.mean(err ** 2)))
+    wape = float(np.sum(np.abs(err)) / np.sum(actual) * 100) if np.sum(actual) > 0 else np.nan
+    return train_n, pred, mae, rmse, wape
 
-        m_exog = SARIMAX(y_tr, exog=X_tr, order=(0, 0, 0), seasonal_order=(0, 1, 1, 7)).fit(disp=False)
-        p_exog = np.maximum(0, m_exog.get_forecast(steps=test_len, exog=X_te).predicted_mean.values)
-        results["SARIMAX + is_holiday + is_payday"][0].extend(y_te.values)
-        results["SARIMAX + is_holiday + is_payday"][1].extend(p_exog)
 
-    full_base = SARIMAX(y, order=(0, 0, 0), seasonal_order=(0, 1, 1, 7)).fit(disp=False)
-    full_exog = SARIMAX(y, exog=X, order=(0, 0, 0), seasonal_order=(0, 1, 1, 7)).fit(disp=False)
-    aics = {
-        "SARIMA(0,0,0)(0,1,1)7": float(full_base.aic),
-        "SARIMAX + is_holiday + is_payday": float(full_exog.aic),
-    }
-
-    summary = []
-    for label, (actual, pred) in results.items():
-        actual = np.array(actual, dtype=float)
-        pred = np.array(pred, dtype=float)
-        err = actual - pred
-        mae = np.mean(np.abs(err))
-        rmse = np.sqrt(np.mean(err ** 2))
-        wape = (np.sum(np.abs(err)) / np.sum(actual) * 100) if np.sum(actual) > 0 else np.nan
-        summary.append(
-            {
-                "Model": label,
-                "AIC": round(aics[label], 2),
-                "CV WAPE (%)": round(float(wape), 2),
-                "CV MAE": round(float(mae), 2),
-                "CV RMSE": round(float(rmse), 2),
-            }
-        )
-    return pd.DataFrame(summary)
 
 
 # Sidebar
@@ -653,9 +694,6 @@ with st.sidebar:
             '<span style="color:#16A34A;font-weight:700;">Aktif</span></div>',
             unsafe_allow_html=True,
         )
-
-    if st.button("Uji Validasi & CV", use_container_width=True):
-        st.session_state["run_cv"] = True
 
     st.markdown(
         "<div style='font-size:0.74rem;color:#64748B;margin-top:1.4rem;'>"
@@ -698,8 +736,6 @@ sunday_idx = float(df_dec.loc[df_dec["nama_hari_id"] == "Minggu", "seasonal"].me
 X_full = df[["is_holiday", "is_payday"]].astype(float)
 model_resi_global = SARIMAX(df["total_resi"].astype(float), exog=X_full, order=(0, 0, 0), seasonal_order=(0, 1, 1, 7)).fit(disp=False)
 model_omz_global = SARIMAX(df["omzet_juta"].astype(float), order=(0, 0, 0), seasonal_order=(1, 1, 1, 7)).fit(disp=False)
-cv_default = run_rolling_cv(df, target_col="total_resi", test_len=7, n_folds=3)
-wape_sarimax = float(cv_default.loc[cv_default["Model"].str.contains("SARIMAX"), "CV WAPE (%)"].iloc[0])
 
 future_dates = pd.date_range(start=max_dt + pd.Timedelta(days=1), periods=horizon, freq="D")
 X_future_global = pd.DataFrame(
@@ -726,12 +762,12 @@ tab1, tab2, tab3, tab4 = st.tabs(
 # Tab 1: Deskripsi Data
 with tab1:
     st.markdown('<div class="page-title">Deskripsi Data</div>', unsafe_allow_html=True)
-    st.markdown(f'<div class="page-sub">Multi-Kurir Solo · 5 Kurir · Data {n_days} Hari ({periode_str})</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="page-sub">Multi-Ekspedisi Solo · 5 Ekspedisi · Data {n_days} Hari ({periode_str})</div>', unsafe_allow_html=True)
 
     kurir_t1 = courier_selector("t1")
     st.session_state["kurir_aktif"] = kurir_t1
 
-    if kurir_t1 == "Semua Kurir":
+    if kurir_t1 == "Semua Ekspedisi":
         s_resi = df["total_resi"].astype(float)
         s_omz = df["omzet_juta"].astype(float)
         val_resi = fmt_id(s_resi.sum(), 0)
@@ -859,7 +895,7 @@ with tab1:
 
     with col_l:
         with st.container(border=True):
-            st.markdown("**Volume Resi vs Omzet per Kurir**")
+            st.markdown("**Volume Resi vs Omzet per Ekspedisi**")
             fig_bar = go.Figure()
             fig_bar.add_trace(
                 go.Bar(
@@ -893,7 +929,7 @@ with tab1:
                 paper_bgcolor="#FFFFFF",
                 plot_bgcolor="#FFFFFF",
                 font=dict(family="Inter, sans-serif", color=NAVY),
-                xaxis=dict(title="Kurir", showline=True, linecolor="#CBD5E1"),
+                xaxis=dict(title="Ekspedisi", showline=True, linecolor="#CBD5E1"),
                 yaxis=dict(title=dict(text="Resi", font=dict(color=ROYAL)), gridcolor="#EEF2F9", showline=True, linecolor="#CBD5E1"),
                 yaxis2=dict(
                     title=dict(text="Omzet (Rp Jt)", font=dict(color=ORANGE)),
@@ -912,7 +948,7 @@ with tab1:
             st.markdown(f"**Pola Mingguan Volume Resi ({kurir_t1})**")
             fig_box = go.Figure()
             for day in HARI_SHORT:
-                vals = df.loc[df["hari_singkat"] == day, "total_resi" if kurir_t1 == "Semua Kurir" else f"resi_{kurir_t1}"]
+                vals = df.loc[df["hari_singkat"] == day, "total_resi" if kurir_t1 == "Semua Ekspedisi" else f"resi_{kurir_t1}"]
                 fig_box.add_trace(
                     go.Box(
                         y=vals,
@@ -990,6 +1026,34 @@ with tab2:
         )
 
     st.markdown("<div style='height:0.8rem;'></div>", unsafe_allow_html=True)
+    with st.container(border=True):
+        acf_hdr_l, acf_hdr_r = st.columns([2.2, 1.5])
+        with acf_hdr_l:
+            st.markdown("**Plot ACF dan PACF (Identifikasi Orde)**")
+        with acf_hdr_r:
+            acf_mode = st.radio(
+                "Data ACF/PACF",
+                ["Diff Musiman (D=1, s=7)", "Data Level"],
+                horizontal=True,
+                label_visibility="collapsed",
+                key="toggle_acf_mode",
+            )
+        series_acf = y_diff7 if acf_mode.startswith("Diff") else y_train
+        c_acf, c_pacf = st.columns(2)
+        with c_acf:
+            st.plotly_chart(
+                build_acf_pacf_figure(series_acf, kind="ACF", nlags=21, height=270),
+                use_container_width=True,
+                key="chart_t2_acf",
+            )
+        with c_pacf:
+            st.plotly_chart(
+                build_acf_pacf_figure(series_acf, kind="PACF", nlags=21, height=270),
+                use_container_width=True,
+                key="chart_t2_pacf",
+            )
+
+    st.markdown("<div style='height:0.8rem;'></div>", unsafe_allow_html=True)
     kandidat_df, best_name, best_res = run_model_selection(tuple(y_train.values.tolist()))
 
     with st.container(border=True):
@@ -1048,22 +1112,20 @@ with tab2:
 with tab3:
     st.markdown('<div class="page-title">Hasil & Uji Peramalan</div>', unsafe_allow_html=True)
     st.markdown(
-        f'<div class="page-sub">Multi-Kurir Solo · 5 Kurir · Data {n_days} Hari ({periode_str}) · SARIMAX(0,0,0)(0,1,1)7</div>',
+        f'<div class="page-sub">Multi-Ekspedisi Solo · 5 Ekspedisi · Data {n_days} Hari ({periode_str}) · SARIMAX(0,0,0)(0,1,1)7</div>',
         unsafe_allow_html=True,
     )
 
     kurir_t3 = courier_selector("t3")
     st.session_state["kurir_aktif"] = kurir_t3
 
-    if kurir_t3 == "Semua Kurir":
+    if kurir_t3 == "Semua Ekspedisi":
         y_resi = df["total_resi"].astype(float)
         y_omz = df["omzet_juta"].astype(float)
         m_resi = model_resi_global
         m_omz = model_omz_global
         fc_r = m_resi.get_forecast(steps=horizon, exog=X_future_global)
         fc_o = m_omz.get_forecast(steps=horizon)
-        cv_df_active = cv_default
-        badge_wape = f"WAPE {fmt_id(wape_sarimax, 2)}%"
     else:
         y_resi = df[f"resi_{kurir_t3}"].astype(float)
         y_omz = df[f"omzet_{kurir_t3}"].astype(float) / 1e6
@@ -1071,9 +1133,6 @@ with tab3:
         m_omz = SARIMAX(y_omz, order=(0, 0, 0), seasonal_order=(1, 1, 1, 7)).fit(disp=False)
         fc_r = m_resi.get_forecast(steps=horizon, exog=X_future_global)
         fc_o = m_omz.get_forecast(steps=horizon)
-        cv_df_active = run_rolling_cv(df, target_col=f"resi_{kurir_t3}", test_len=7, n_folds=3)
-        wape_k = float(cv_df_active.loc[cv_df_active["Model"].str.contains("SARIMAX"), "CV WAPE (%)"].iloc[0])
-        badge_wape = f"WAPE {fmt_id(wape_k, 2)}%"
 
     r_mean = np.maximum(0, fc_r.predicted_mean.values)
     r_ci = fc_r.conf_int(alpha=0.05)
@@ -1085,7 +1144,7 @@ with tab3:
 
     k1, k2, k3 = st.columns(3)
     with k1:
-        st.markdown(kpi_card_html(f"Proyeksi Resi ({horizon} Hr)", fmt_id(r_mean.sum(), 1), badge_wape), unsafe_allow_html=True)
+        st.markdown(kpi_card_html(f"Proyeksi Resi ({horizon} Hr)", fmt_id(r_mean.sum(), 1), "SARIMAX Resi"), unsafe_allow_html=True)
     with k2:
         st.markdown(kpi_card_html(f"Proyeksi Omzet ({horizon} Hr)", f"Rp {fmt_id(o_mean.sum(), 2)} Jt", "SARIMA Omzet"), unsafe_allow_html=True)
     with k3:
@@ -1106,7 +1165,7 @@ with tab3:
         if mode == "Resi":
             hist_vals, f_vals, f_low, f_high, y_title = y_resi, r_mean, r_low, r_high, "Resi / Hari"
             avg_normal = float(df.loc[(df["nama_hari_id"] != "Minggu") & (df["is_holiday"] == 0) & (df["is_payday"] == 0),
-                                      "total_resi" if kurir_t3 == "Semua Kurir" else f"resi_{kurir_t3}"].mean())
+                                      "total_resi" if kurir_t3 == "Semua Ekspedisi" else f"resi_{kurir_t3}"].mean())
             model_lbl = "Prediksi SARIMAX"
         else:
             hist_vals, f_vals, f_low, f_high, y_title = y_omz, o_mean, o_low, o_high, "Omzet (Rp Juta)"
@@ -1192,20 +1251,84 @@ with tab3:
         )
         st.plotly_chart(fig_fc, use_container_width=True)
 
-    show_cv = st.session_state.get("run_cv", False)
-    with st.expander(f"Hasil Uji Validasi 3-Fold Rolling CV ({kurir_t3})", expanded=show_cv):
-        st.dataframe(
-            cv_df_active.style.format(
-                {
-                    "AIC": lambda v: fmt_id(v, 2),
-                    "CV WAPE (%)": lambda v: f"{fmt_id(v, 2)}%",
-                    "CV MAE": lambda v: fmt_id(v, 2),
-                    "CV RMSE": lambda v: fmt_id(v, 2),
-                }
-            ),
-            use_container_width=True,
-            hide_index=True,
+    st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
+    with st.container(border=True):
+        is_omz_mode = mode == "Omzet"
+        eval_series = y_omz if is_omz_mode else y_resi
+        tr_n, test_pred, eval_mae, eval_rmse, eval_wape = run_holdout_eval(
+            tuple(eval_series.values.tolist()),
+            tuple(df["is_holiday"].astype(float).values.tolist()),
+            tuple(df["is_payday"].astype(float).values.tolist()),
+            is_omzet=is_omz_mode,
         )
+        test_dates = df["tanggal"].iloc[tr_n:].reset_index(drop=True)
+        test_actual = eval_series.iloc[tr_n:].reset_index(drop=True)
+        test_n = len(test_dates)
+        unit_eval = "Rp Jt" if is_omz_mode else "resi"
+        dec_eval = 2 if is_omz_mode else 1
+        wape_str = "-" if np.isnan(eval_wape) else f"{fmt_id(eval_wape, 2)}%"
+
+        st.markdown(f"**Evaluasi Data Uji 20% ({kurir_t3} · {mode})**")
+        st.markdown(
+            f'<div class="chart-meta">'
+            f'Latih {tr_n} hari · Uji {test_n} hari ({tgl_id(test_dates.iloc[0])}–{tgl_id(test_dates.iloc[-1])}) · '
+            f'MAE: {fmt_id(eval_mae, dec_eval)} {unit_eval} · '
+            f'RMSE: {fmt_id(eval_rmse, dec_eval)} {unit_eval} · '
+            f'WAPE: {wape_str}'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+
+        tv_ev, tt_ev = build_tick_subset(test_dates, max_ticks=9)
+        fig_eval = go.Figure()
+        fig_eval.add_trace(
+            go.Scatter(
+                x=test_dates,
+                y=test_actual,
+                mode="lines+markers",
+                name="Aktual (Uji)",
+                line=dict(color=NAVY, width=2.2),
+                marker=dict(size=6, color=NAVY),
+            )
+        )
+        fig_eval.add_trace(
+            go.Scatter(
+                x=test_dates,
+                y=test_pred,
+                mode="lines+markers",
+                name="Prediksi Model",
+                line=dict(color=ORANGE, width=2.2, dash="dash"),
+                marker=dict(size=6, color="#FFFFFF", line=dict(color=ORANGE, width=2)),
+            )
+        )
+        fig_eval.update_layout(
+            height=290,
+            margin=dict(l=12, r=16, t=24, b=12),
+            separators=",.",
+            paper_bgcolor="#FFFFFF",
+            plot_bgcolor="#FFFFFF",
+            font=dict(family="Inter, sans-serif", color=NAVY, size=11),
+            xaxis=dict(
+                title=dict(text="Tanggal (Data Uji 20%)", font=dict(size=12, color="#475569")),
+                tickvals=tv_ev,
+                ticktext=tt_ev,
+                showline=True,
+                linecolor="#CBD5E1",
+                ticks="outside",
+                tickcolor="#CBD5E1",
+            ),
+            yaxis=dict(
+                title=dict(text=y_title, font=dict(size=12, color="#475569")),
+                gridcolor="#EEF2F9",
+                showline=True,
+                linecolor="#CBD5E1",
+                ticks="outside",
+                tickcolor="#CBD5E1",
+            ),
+            legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="right", x=1),
+            hovermode="x unified",
+        )
+        st.plotly_chart(fig_eval, use_container_width=True, key="chart_t3_eval")
 
     with st.expander(f"Tabel Prediksi Harian ({tgl_id(future_dates[0])}–{tgl_id(future_dates[-1])})"):
         fc_table = pd.DataFrame(
@@ -1219,11 +1342,19 @@ with tab3:
             }
         )
         st.dataframe(fc_table, use_container_width=True, hide_index=True)
+        csv_bytes = fc_table.to_csv(index=False).encode("utf-8-sig")
+        slug = kurir_t3.lower().replace(" ", "_")
+        st.download_button(
+            label="Unduh Tabel Prediksi (CSV)",
+            data=csv_bytes,
+            file_name=f"prediksi_delivo_{slug}_{horizon}hari.csv",
+            mime="text/csv",
+        )
 
 # Tab 4: Rekomendasi
 with tab4:
     st.markdown('<div class="page-title">Rekomendasi</div>', unsafe_allow_html=True)
-    st.markdown('<div class="page-sub">Tindak Lanjut Operasional & Kemitraan Kurir Delivo Solo</div>', unsafe_allow_html=True)
+    st.markdown('<div class="page-sub">Tindak Lanjut Operasional & Kemitraan Ekspedisi Delivo Solo</div>', unsafe_allow_html=True)
 
     lion_omz = float(kurir_summary.loc[kurir_summary["Kurir"] == "Lion", "Omzet_Jt"].iloc[0])
     lion_resi = int(kurir_summary.loc[kurir_summary["Kurir"] == "Lion", "Resi"].iloc[0])
@@ -1234,7 +1365,7 @@ with tab4:
     p_pay = float(model_resi_global.params.get("is_payday", 0.0))
     pv_pay = float(model_resi_global.pvalues.get("is_payday", 1.0))
 
-    sun_pred_vals = r_mean[[d.dayofweek == 6 for d in future_dates]] if kurir_t3 == "Semua Kurir" else np.maximum(0, fc_resi_g.predicted_mean.values)[[d.dayofweek == 6 for d in future_dates]]
+    sun_pred_vals = r_mean[[d.dayofweek == 6 for d in future_dates]] if kurir_t3 == "Semua Ekspedisi" else np.maximum(0, fc_resi_g.predicted_mean.values)[[d.dayofweek == 6 for d in future_dates]]
     sun_avg = float(np.mean(sun_pred_vals)) if len(sun_pred_vals) > 0 else float(df.loc[df["nama_hari_id"] == "Minggu", "total_resi"].mean())
 
     r1, r2 = st.columns(2)
@@ -1242,7 +1373,7 @@ with tab4:
         st.markdown(
             f'<div class="delivo-card">'
             f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
-            f'    <div class="card-label" style="margin-bottom:0;"><strong>Fokus Kemitraan Kurir</strong></div>'
+            f'    <div class="card-label" style="margin-bottom:0;"><strong>Fokus Kemitraan Ekspedisi</strong></div>'
             f'    <span class="pill" style="background:{BLUE_BG};color:{BLUE_TXT};">Prioritas Tinggi</span>'
             f'  </div>'
             f'  <div class="card-value">{fmt_id(lion_share, 1)}% omzet</div>'
@@ -1309,7 +1440,7 @@ with tab4:
         f'  <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">'
         f'    <span class="pill" style="background:{BLUE_BG};color:{BLUE_TXT};">Volume: {fmt_id(pred_resi_g_sum, 1)} resi</span>'
         f'    <span class="pill" style="background:{TEAL_BG};color:{TEAL_TXT};">Omzet: Rp {fmt_id(pred_omz_g_sum, 2)} Jt</span>'
-        f'    <span class="pill" style="background:#EEF2F9;color:{NAVY};">Model: SARIMAX (WAPE {fmt_id(wape_sarimax, 2)}%)</span>'
+        f'    <span class="pill" style="background:#EEF2F9;color:{NAVY};">Model: SARIMAX(0,0,0)(0,1,1)7</span>'
         f'  </div>'
         f'</div>',
         unsafe_allow_html=True,
