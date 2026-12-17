@@ -839,7 +839,7 @@ tab1, tab2, tab3, tab4 = st.tabs(
     [
         "Deskripsi Data",
         "Uji Stasioner & Model",
-        "Hasil & Uji Peramalan",
+        "Evaluasi & Peramalan",
         "Rekomendasi",
     ]
 )
@@ -1122,7 +1122,7 @@ with tab2:
 
 # Tab 3: Hasil & Uji Peramalan
 with tab3:
-    st.markdown('<div class="page-title">Hasil & Uji Peramalan</div>', unsafe_allow_html=True)
+    st.markdown('<div class="page-title">Evaluasi & Peramalan</div>', unsafe_allow_html=True)
     st.markdown(
         f'<div class="page-sub">Multi-Ekspedisi Solo · 5 Ekspedisi · Data {n_days} Hari ({periode_str}) · SARIMA(0,0,0)(0,1,1)7</div>',
         unsafe_allow_html=True,
@@ -1167,6 +1167,78 @@ with tab3:
             ),
             unsafe_allow_html=True,
         )
+
+    st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
+    with st.container(border=True):
+        tr_n, test_pred, eval_mae, eval_rmse, eval_wape = run_holdout_eval(
+            tuple(y_resi.values.tolist()),
+        )
+        test_dates = df["tanggal"].iloc[tr_n:].reset_index(drop=True)
+        test_actual = y_resi.iloc[tr_n:].reset_index(drop=True)
+        test_n = len(test_dates)
+        wape_str = "-" if np.isnan(eval_wape) else f"{fmt_id(eval_wape, 2)}%"
+
+        st.markdown(f"**Evaluasi Data Uji 20% ({kurir_t3})**")
+        st.markdown(
+            f'<div class="chart-meta">'
+            f'Latih {tr_n} hari · Uji {test_n} hari ({tgl_id(test_dates.iloc[0])}–{tgl_id(test_dates.iloc[-1])}) · '
+            f'MAE: {fmt_id(eval_mae, 2)} resi · '
+            f'RMSE: {fmt_id(eval_rmse, 2)} resi · '
+            f'WAPE: {wape_str}'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+
+        tv_ev, tt_ev = build_tick_subset(test_dates, max_ticks=9)
+        fig_eval = go.Figure()
+        fig_eval.add_trace(
+            go.Scatter(
+                x=test_dates,
+                y=test_actual,
+                mode="lines+markers",
+                name="Aktual (Uji)",
+                line=dict(color=NAVY, width=2.2),
+                marker=dict(size=6, color=NAVY),
+            )
+        )
+        fig_eval.add_trace(
+            go.Scatter(
+                x=test_dates,
+                y=test_pred,
+                mode="lines+markers",
+                name="Prediksi Model",
+                line=dict(color=ORANGE, width=2.2, dash="dash"),
+                marker=dict(size=6, color="#FFFFFF", line=dict(color=ORANGE, width=2)),
+            )
+        )
+        fig_eval.update_layout(
+            height=290,
+            margin=dict(l=12, r=16, t=24, b=12),
+            separators=",.",
+            paper_bgcolor="#FFFFFF",
+            plot_bgcolor="#FFFFFF",
+            font=dict(family="Inter, sans-serif", color=NAVY, size=11),
+            xaxis=dict(
+                title=dict(text="Tanggal (Data Uji 20%)", font=dict(size=12, color="#475569")),
+                tickvals=tv_ev,
+                ticktext=tt_ev,
+                showline=True,
+                linecolor="#CBD5E1",
+                ticks="outside",
+                tickcolor="#CBD5E1",
+            ),
+            yaxis=dict(
+                title=dict(text="Resi / Hari", font=dict(size=12, color="#475569")),
+                gridcolor="#EEF2F9",
+                showline=True,
+                linecolor="#CBD5E1",
+                ticks="outside",
+                tickcolor="#CBD5E1",
+            ),
+            legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="right", x=1),
+            hovermode="x unified",
+        )
+        st.plotly_chart(fig_eval, use_container_width=True, key="chart_t3_eval")
 
     st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
     with st.container(border=True):
@@ -1256,78 +1328,6 @@ with tab3:
             hovermode="x unified",
         )
         st.plotly_chart(fig_fc, use_container_width=True)
-
-    st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
-    with st.container(border=True):
-        tr_n, test_pred, eval_mae, eval_rmse, eval_wape = run_holdout_eval(
-            tuple(y_resi.values.tolist()),
-        )
-        test_dates = df["tanggal"].iloc[tr_n:].reset_index(drop=True)
-        test_actual = y_resi.iloc[tr_n:].reset_index(drop=True)
-        test_n = len(test_dates)
-        wape_str = "-" if np.isnan(eval_wape) else f"{fmt_id(eval_wape, 2)}%"
-
-        st.markdown(f"**Evaluasi Data Uji 20% ({kurir_t3})**")
-        st.markdown(
-            f'<div class="chart-meta">'
-            f'Latih {tr_n} hari · Uji {test_n} hari ({tgl_id(test_dates.iloc[0])}–{tgl_id(test_dates.iloc[-1])}) · '
-            f'MAE: {fmt_id(eval_mae, 2)} resi · '
-            f'RMSE: {fmt_id(eval_rmse, 2)} resi · '
-            f'WAPE: {wape_str}'
-            f'</div>',
-            unsafe_allow_html=True,
-        )
-
-        tv_ev, tt_ev = build_tick_subset(test_dates, max_ticks=9)
-        fig_eval = go.Figure()
-        fig_eval.add_trace(
-            go.Scatter(
-                x=test_dates,
-                y=test_actual,
-                mode="lines+markers",
-                name="Aktual (Uji)",
-                line=dict(color=NAVY, width=2.2),
-                marker=dict(size=6, color=NAVY),
-            )
-        )
-        fig_eval.add_trace(
-            go.Scatter(
-                x=test_dates,
-                y=test_pred,
-                mode="lines+markers",
-                name="Prediksi Model",
-                line=dict(color=ORANGE, width=2.2, dash="dash"),
-                marker=dict(size=6, color="#FFFFFF", line=dict(color=ORANGE, width=2)),
-            )
-        )
-        fig_eval.update_layout(
-            height=290,
-            margin=dict(l=12, r=16, t=24, b=12),
-            separators=",.",
-            paper_bgcolor="#FFFFFF",
-            plot_bgcolor="#FFFFFF",
-            font=dict(family="Inter, sans-serif", color=NAVY, size=11),
-            xaxis=dict(
-                title=dict(text="Tanggal (Data Uji 20%)", font=dict(size=12, color="#475569")),
-                tickvals=tv_ev,
-                ticktext=tt_ev,
-                showline=True,
-                linecolor="#CBD5E1",
-                ticks="outside",
-                tickcolor="#CBD5E1",
-            ),
-            yaxis=dict(
-                title=dict(text="Resi / Hari", font=dict(size=12, color="#475569")),
-                gridcolor="#EEF2F9",
-                showline=True,
-                linecolor="#CBD5E1",
-                ticks="outside",
-                tickcolor="#CBD5E1",
-            ),
-            legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="right", x=1),
-            hovermode="x unified",
-        )
-        st.plotly_chart(fig_eval, use_container_width=True, key="chart_t3_eval")
 
     with st.expander(f"Tabel Prediksi Harian ({tgl_id(future_dates[0])}–{tgl_id(future_dates[-1])})"):
         fc_table = pd.DataFrame(
