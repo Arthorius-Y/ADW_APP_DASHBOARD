@@ -253,6 +253,82 @@ st.markdown(
         align-items: center;
         margin-bottom: 0.9rem;
     }}
+    .rec-grid {{
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1rem;
+        margin-top: 0.4rem;
+    }}
+    @media (max-width: 900px) {{
+        .rec-grid {{
+            grid-template-columns: 1fr;
+        }}
+    }}
+    .rec-card {{
+        background: #FFFFFF;
+        border: 1px solid {BORDER};
+        border-radius: 12px;
+        padding: 1.25rem 1.35rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }}
+    .rec-eyebrow {{
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: {ROYAL};
+        margin-bottom: 0.55rem;
+    }}
+    .rec-metric {{
+        font-size: 1.75rem;
+        font-weight: 700;
+        color: {NAVY};
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+        margin-bottom: 0.6rem;
+    }}
+    .rec-facts {{
+        font-size: 0.82rem;
+        line-height: 1.55;
+        color: #475569;
+        margin-bottom: 1rem;
+    }}
+    .rec-action {{
+        border-top: 1px solid #EEF2F9;
+        padding-top: 0.85rem;
+        font-size: 0.86rem;
+        line-height: 1.5;
+        color: {NAVY};
+        font-weight: 500;
+    }}
+    .proj-bar {{
+        background: #FFFFFF;
+        border: 1px solid {BORDER};
+        border-radius: 12px;
+        padding: 1rem 1.35rem;
+        margin-top: 1rem;
+        display: grid;
+        grid-template-columns: 1.4fr repeat(3, 1fr);
+        gap: 1rem;
+        align-items: center;
+    }}
+    @media (max-width: 900px) {{
+        .proj-bar {{
+            grid-template-columns: 1fr 1fr;
+        }}
+    }}
+    .proj-label {{
+        font-size: 0.74rem;
+        color: {MUTED};
+        margin-bottom: 0.15rem;
+    }}
+    .proj-val {{
+        font-size: 0.96rem;
+        font-weight: 700;
+        color: {NAVY};
+    }}
     </style>
     """,
     unsafe_allow_html=True,
@@ -1360,61 +1436,70 @@ with tab4:
     )
     wape_global_str = "-" if np.isnan(eval_wape_global) else f"{fmt_id(eval_wape_global, 2)}%"
 
-    r1, r2, r3 = st.columns(3)
-    with r1:
-        st.markdown(
-            f'<div class="delivo-card">'
-            f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
-            f'    <div class="card-label" style="margin-bottom:0;"><strong>Penjadwalan Shift Harian</strong></div>'
-            f'    <span class="pill" style="background:{ORANGE_BG};color:{ORANGE_TXT};">Efisiensi Biaya</span>'
-            f'  </div>'
-            f'  <div class="card-value">{fmt_id(sunday_idx, 2)} resi</div>'
-            f'  <div class="card-caption">Puncak Jumat (+{fmt_id(friday_idx, 2)}) & Selasa (+{fmt_id(tuesday_idx, 2)} resi)<br>'
-            f'  Minggu turun jauh (rata-rata {fmt_id(sunday_mean, 2)} resi/hari)</div>'
-            f'  <div class="action-note" style="background:{ORANGE_BG};color:{ORANGE_TXT};">'
-            f'    Jadwalkan petugas penuh pada Senin sampai Sabtu, terutama Selasa dan Jumat, lalu kurangi petugas pada Minggu.</div>'
-            f'</div>',
-            unsafe_allow_html=True,
-        )
-    with r2:
-        st.markdown(
-            f'<div class="delivo-card">'
-            f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
-            f'    <div class="card-label" style="margin-bottom:0;"><strong>Jalur Sortir & Mitra Utama</strong></div>'
-            f'    <span class="pill" style="background:{BLUE_BG};color:{BLUE_TXT};">Prioritas Tinggi</span>'
-            f'  </div>'
-            f'  <div class="card-value">{fmt_id(top2_share, 2)}% volume</div>'
-            f'  <div class="card-caption">WAHANA: {fmt_id(wahana_share, 2)}% ({fmt_id(wahana_resi, 0)} resi)<br>'
-            f'  Lion: {fmt_id(lion_resi_share, 2)}% ({fmt_id(lion_resi, 0)} resi · Rp {fmt_id(lion_omz, 2)} Jt)</div>'
-            f'  <div class="action-note" style="background:{BLUE_BG};color:{BLUE_TXT};">'
-            f'    Sediakan jalur sortir tersendiri untuk WAHANA dan Lion agar antrean mitra lain tidak terhambat.</div>'
-            f'</div>',
-            unsafe_allow_html=True,
-        )
-    with r3:
-        st.markdown(
-            f'<div class="delivo-card">'
-            f'  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">'
-            f'    <div class="card-label" style="margin-bottom:0;"><strong>Stok Kemasan & Latih Ulang Model</strong></div>'
-            f'    <span class="pill" style="background:{TEAL_BG};color:{TEAL_TXT};">Antisipasi Lonjakan</span>'
-            f'  </div>'
-            f'  <div class="card-value">±{fmt_id(ci_half_width, 0)} resi</div>'
-            f'  <div class="card-caption">Batas atas interval 95% hingga {fmt_id(max_upper_95, 1)} resi/hari<br>'
-            f'  WAPE data uji 20%: {wape_global_str}</div>'
-            f'  <div class="action-note" style="background:{TEAL_BG};color:{TEAL_TXT};">'
-            f'    Siapkan cadangan bahan kemasan dengan mengacu pada batas atas interval, dan latih ulang model setiap akhir bulan dengan data terbaru.</div>'
-            f'</div>',
-            unsafe_allow_html=True,
-        )
-
     st.markdown(
-        f'<div class="info-banner" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.6rem;margin-top:0.9rem;">'
-        f'  <strong>Ringkasan Proyeksi ({tgl_id(future_dates[0])}–{tgl_id(future_dates[-1])})</strong>'
-        f'  <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">'
-        f'    <span class="pill" style="background:{BLUE_BG};color:{BLUE_TXT};">Volume: {fmt_id(pred_resi_g_sum, 1)} resi</span>'
-        f'    <span class="pill" style="background:{TEAL_BG};color:{TEAL_TXT};">Omzet: Rp {fmt_id(pred_omz_g_sum, 2)} Jt</span>'
-        f'    <span class="pill" style="background:#EEF2F9;color:{NAVY};">Model: SARIMA(0,0,0)(0,1,1)7</span>'
-        f'  </div>'
-        f'</div>',
+        f"""
+        <div class="rec-grid">
+          <div class="rec-card">
+            <div>
+              <div class="rec-eyebrow">01 · Penjadwalan Shift</div>
+              <div class="rec-metric">{fmt_id(sunday_idx, 2)} resi</div>
+              <div class="rec-facts">
+                Indeks musiman tertinggi pada Jumat (+{fmt_id(friday_idx, 2)}) dan Selasa (+{fmt_id(tuesday_idx, 2)}).<br>
+                Hari Minggu rata-rata {fmt_id(sunday_mean, 2)} resi/hari.
+              </div>
+            </div>
+            <div class="rec-action">
+              Jadwalkan petugas penuh pada Senin sampai Sabtu, terutama Selasa dan Jumat, lalu kurangi petugas pada Minggu.
+            </div>
+          </div>
+
+          <div class="rec-card">
+            <div>
+              <div class="rec-eyebrow">02 · Jalur Sortir & Mitra Utama</div>
+              <div class="rec-metric">{fmt_id(top2_share, 2)}% volume</div>
+              <div class="rec-facts">
+                WAHANA menyumbang {fmt_id(wahana_share, 2)}% ({fmt_id(wahana_resi, 0)} resi).<br>
+                Lion menyumbang {fmt_id(lion_resi_share, 2)}% ({fmt_id(lion_resi, 0)} resi, Rp {fmt_id(lion_omz, 2)} Jt).
+              </div>
+            </div>
+            <div class="rec-action">
+              Sediakan jalur sortir tersendiri untuk WAHANA dan Lion agar antrean mitra lain tidak terhambat.
+            </div>
+          </div>
+
+          <div class="rec-card">
+            <div>
+              <div class="rec-eyebrow">03 · Stok Kemasan & Pemodelan</div>
+              <div class="rec-metric">±{fmt_id(ci_half_width, 0)} resi</div>
+              <div class="rec-facts">
+                Batas atas interval 95% mencapai {fmt_id(max_upper_95, 1)} resi/hari.<br>
+                WAPE data uji 20% tercatat {wape_global_str}.
+              </div>
+            </div>
+            <div class="rec-action">
+              Siapkan cadangan bahan kemasan dengan mengacu pada batas atas interval, dan latih ulang model setiap akhir bulan dengan data terbaru.
+            </div>
+          </div>
+        </div>
+
+        <div class="proj-bar">
+          <div>
+            <div class="proj-label">Ringkasan Proyeksi ({horizon} Hari)</div>
+            <div class="proj-val">{tgl_id(future_dates[0])}–{tgl_id(future_dates[-1])}</div>
+          </div>
+          <div>
+            <div class="proj-label">Proyeksi Volume</div>
+            <div class="proj-val">{fmt_id(pred_resi_g_sum, 1)} resi</div>
+          </div>
+          <div>
+            <div class="proj-label">Proyeksi Omzet</div>
+            <div class="proj-val">Rp {fmt_id(pred_omz_g_sum, 2)} Jt</div>
+          </div>
+          <div>
+            <div class="proj-label">Model Aktif</div>
+            <div class="proj-val">SARIMA(0,0,0)(0,1,1)7</div>
+          </div>
+        </div>
+        """,
         unsafe_allow_html=True,
     )
