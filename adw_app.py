@@ -733,15 +733,14 @@ def run_model_selection(y_train_values: tuple):
 
 
 @st.cache_data
-def run_holdout_eval(y_values: tuple, is_omzet: bool = False):
+def run_holdout_eval(y_values: tuple):
     """Evaluasi out-of-sample pada 20% data terakhir menggunakan split 80/20."""
     y = pd.Series(y_values, dtype=float)
     train_n = int(np.floor(0.8 * len(y)))
     y_tr, y_te = y.iloc[:train_n], y.iloc[train_n:]
     steps = len(y_te)
 
-    sorder = (1, 1, 1, 7) if is_omzet else (0, 1, 1, 7)
-    model = SARIMAX(y_tr, order=(0, 0, 0), seasonal_order=sorder).fit(disp=False)
+    model = SARIMAX(y_tr, order=(0, 0, 0), seasonal_order=(0, 1, 1, 7)).fit(disp=False)
     pred = np.maximum(0, model.get_forecast(steps=steps).predicted_mean.values)
 
     actual = y_te.values
@@ -807,16 +806,14 @@ min_dt, max_dt = df["tanggal"].min(), df["tanggal"].max()
 periode_str = f"{tgl_id(min_dt)}–{tgl_id(max_dt)}"
 
 # Metrik inti global untuk Tab 1 dan Tab 4
+tot_resi_all = int(df["total_resi"].sum())
 kurir_summary = pd.DataFrame(
     {
         "Kurir": KURIR_LIST,
         "Resi": [int(df[f"resi_{k}"].sum()) for k in KURIR_LIST],
-        "Omzet_Jt": [round(float(df[f"omzet_{k}"].sum()) / 1e6, 2) for k in KURIR_LIST],
     }
 )
-tot_resi_all = int(df["total_resi"].sum())
-tot_omz_all = float(df["omzet_juta"].sum())
-lion_share = float(kurir_summary.loc[kurir_summary["Kurir"] == "Lion", "Omzet_Jt"].iloc[0] / tot_omz_all * 100)
+kurir_summary["Pangsa"] = (kurir_summary["Resi"] / tot_resi_all * 100).round(2) if tot_resi_all > 0 else 0.0
 wahana_share = float(kurir_summary.loc[kurir_summary["Kurir"] == "WAHANA", "Resi"].iloc[0] / tot_resi_all * 100)
 
 # Dekomposisi mingguan untuk indeks musiman harian
@@ -828,15 +825,14 @@ friday_idx = float(df_dec.loc[df_dec["nama_hari_id"] == "Jumat", "seasonal"].mea
 tuesday_idx = float(df_dec.loc[df_dec["nama_hari_id"] == "Selasa", "seasonal"].mean())
 sunday_mean = float(df.loc[df["nama_hari_id"] == "Minggu", "total_resi"].mean())
 
-# Fit model global SARIMA(0,0,0)(0,1,1)7 resi dan SARIMA omzet
+# Fit model global SARIMA(0,0,0)(0,1,1)7 volume resi
 model_resi_global = SARIMAX(df["total_resi"].astype(float), order=(0, 0, 0), seasonal_order=(0, 1, 1, 7)).fit(disp=False)
-model_omz_global = SARIMAX(df["omzet_juta"].astype(float), order=(0, 0, 0), seasonal_order=(1, 1, 1, 7)).fit(disp=False)
 
 future_dates = pd.date_range(start=max_dt + pd.Timedelta(days=1), periods=horizon, freq="D")
 fc_resi_g = model_resi_global.get_forecast(steps=horizon)
-fc_omz_g = model_omz_global.get_forecast(steps=horizon)
-pred_resi_g_sum = float(np.maximum(0, fc_resi_g.predicted_mean.values).sum())
-pred_omz_g_sum = float(np.maximum(0, fc_omz_g.predicted_mean.values).sum())
+fc_resi_g_vals = np.maximum(0, fc_resi_g.predicted_mean.values)
+pred_resi_g_sum = float(fc_resi_g_vals.sum())
+pred_resi_g_mean = float(fc_resi_g_vals.mean())
 
 # Navigasi tab
 tab1, tab2, tab3, tab4 = st.tabs(
@@ -858,57 +854,41 @@ with tab1:
 
     if kurir_t1 == "Semua Ekspedisi":
         s_resi = df["total_resi"].astype(float)
-        s_omz = df["omzet_juta"].astype(float)
-        val_resi = fmt_id(s_resi.sum(), 0)
-        badge_resi = f"Rata-rata {fmt_id(s_resi.mean(), 1)}/hr"
-        val_omz = f"Rp {fmt_id(s_omz.sum(), 2)} Jt"
-        badge_omz = f"Lion {fmt_id(lion_share, 1)}%"
-        if "total_berat_kg" in df.columns:
-            s_m3 = df["total_berat_kg"].astype(float)
-            val_m3 = f"{fmt_id(s_m3.mean(), 1)} kg/hr"
-            badge_m3 = f"Median {fmt_id(s_m3.median(), 1)} kg/hr"
-        else:
-            s_m3 = pd.Series(np.nan, index=df.index)
-            val_m3 = "-"
-            badge_m3 = "Data berat tidak tersedia"
-        lbl3 = "Rata-rata Berat"
-        chart3_title = "Tren Harian Berat Kiriman"
-        chart3_y = "Berat (kg)"
-        chart3_fmt = lambda v: f"{fmt_id(v, 1)} kg"
-        chart3_dec = 1
+        badge_resi = f"5 mitra ekspedisi"
     else:
         s_resi = df[f"resi_{kurir_t1}"].astype(float)
-        s_omz = df[f"omzet_{kurir_t1}"].astype(float) / 1e6
-        val_resi = fmt_id(s_resi.sum(), 0)
-        badge_resi = f"Porsi {fmt_id(s_resi.sum() / tot_resi_all * 100, 1)}%"
-        val_omz = f"Rp {fmt_id(s_omz.sum(), 2)} Jt"
-        badge_omz = f"Porsi {fmt_id(s_omz.sum() / tot_omz_all * 100, 1)}%"
-        avg_per_resi = (s_omz.sum() * 1e6 / s_resi.sum()) if s_resi.sum() > 0 else 0.0
-        val_m3 = f"Rp {fmt_id(avg_per_resi / 1000, 1)} Rb"
-        badge_m3 = "Rata-rata omzet/resi"
-        s_m3_arr = np.divide(
-            s_omz.to_numpy() * 1e6,
-            s_resi.to_numpy(),
-            out=np.full(len(s_resi), np.nan, dtype=float),
-            where=s_resi.to_numpy() > 0,
-        ) / 1000.0
-        s_m3 = pd.Series(s_m3_arr, index=df.index)
-        lbl3 = "Nilai per Resi"
-        chart3_title = f"Tren Harian Nilai per Resi ({kurir_t1})"
-        chart3_y = "Omzet / Resi (Rp Rb)"
-        chart3_fmt = lambda v: f"Rp {fmt_id(v, 1)} Rb"
-        chart3_dec = 1
+        badge_resi = f"Porsi {fmt_id(s_resi.sum() / tot_resi_all * 100, 2)}%"
+
+    mean_resi = float(s_resi.mean())
+    sd_resi = float(s_resi.std(ddof=1))
+    cv_resi = (sd_resi / mean_resi * 100) if mean_resi > 0 else 0.0
 
     # Baris 1: Kartu KPI
     c1, c2, c3 = st.columns(3)
     with c1:
-        st.markdown(kpi_card_html(f"Total Resi ({n_days} Hr)", val_resi, badge_resi), unsafe_allow_html=True)
+        st.markdown(kpi_card_html(f"Total Resi ({n_days} Hr)", fmt_id(s_resi.sum(), 0), badge_resi), unsafe_allow_html=True)
     with c2:
-        st.markdown(kpi_card_html(f"Total Omzet ({n_days} Hr)", val_omz, badge_omz), unsafe_allow_html=True)
+        st.markdown(
+            kpi_card_html(
+                "Rata-rata Harian",
+                f"{fmt_id(mean_resi, 2)} resi",
+                f"SD {fmt_id(sd_resi, 2)} · CV {fmt_id(cv_resi, 2)}%",
+            ),
+            unsafe_allow_html=True,
+        )
     with c3:
-        st.markdown(kpi_card_html(lbl3, val_m3, badge_m3, bg="#EEF2F9", txt="#475569"), unsafe_allow_html=True)
+        st.markdown(
+            kpi_card_html(
+                "Rentang Harian",
+                f"{fmt_id(s_resi.min(), 0)}–{fmt_id(s_resi.max(), 0)} resi",
+                f"Median {fmt_id(s_resi.median(), 0)} resi/hr",
+                bg="#EEF2F9",
+                txt="#475569",
+            ),
+            unsafe_allow_html=True,
+        )
 
-    # Baris 2: Grafik Tren Harian
+    # Baris 2: Grafik Tren Harian Volume Resi
     st.markdown("<div style='height:0.85rem;'></div>", unsafe_allow_html=True)
     hdr_tl, hdr_tr = st.columns([2.2, 1.3])
     with hdr_tl:
@@ -944,74 +924,28 @@ with tab1:
         st.markdown(f'<div class="chart-meta">{stat_resi}</div>', unsafe_allow_html=True)
         st.plotly_chart(fig_resi, use_container_width=True, key="chart_t1_resi")
 
-    col_t2, col_t3 = st.columns(2)
-    with col_t2:
-        with st.container(border=True):
-            st.markdown(f"**Tren Harian Omzet ({kurir_t1})**")
-            fig_omz, stat_omz = build_trend_figure(
-                df_win,
-                s_omz.tail(win_n),
-                y_title="Omzet (Rp Juta)",
-                unit_fmt_fn=lambda v: f"Rp {fmt_id(v, 2)} Jt",
-                kind="area",
-                color=ROYAL,
-                decimals=2,
-                height=290,
-                max_ticks=6,
-            )
-            st.markdown(f'<div class="chart-meta">{stat_omz}</div>', unsafe_allow_html=True)
-            st.plotly_chart(fig_omz, use_container_width=True, key="chart_t1_omz")
-
-    with col_t3:
-        with st.container(border=True):
-            st.markdown(f"**{chart3_title}**")
-            fig_m3, stat_m3 = build_trend_figure(
-                df_win,
-                s_m3.tail(win_n),
-                y_title=chart3_y,
-                unit_fmt_fn=chart3_fmt,
-                kind="area",
-                color=SLATE,
-                decimals=chart3_dec,
-                height=290,
-                max_ticks=6,
-            )
-            st.markdown(f'<div class="chart-meta">{stat_m3}</div>', unsafe_allow_html=True)
-            st.plotly_chart(fig_m3, use_container_width=True, key="chart_t1_m3")
-
     st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
     col_l, col_r = st.columns(2)
 
     with col_l:
         with st.container(border=True):
-            st.markdown("**Volume Resi vs Omzet per Ekspedisi**")
+            st.markdown("**Kontribusi Volume Resi per Ekspedisi**")
             fig_bar = go.Figure()
             fig_bar.add_trace(
                 go.Bar(
                     x=kurir_summary["Kurir"],
                     y=kurir_summary["Resi"],
-                    name="Resi",
                     marker_color=ROYAL,
-                    text=[fmt_id(v, 0) for v in kurir_summary["Resi"]],
+                    text=[
+                        f"{fmt_id(r, 0)} ({fmt_id(p, 1)}%)"
+                        for r, p in zip(kurir_summary["Resi"], kurir_summary["Pangsa"])
+                    ],
                     textposition="outside",
-                    yaxis="y1",
-                    offsetgroup=0,
+                    hovertemplate="<b>%{x}</b><br>Total Resi: %{y:,.0f}<extra></extra>",
                 )
             )
-            fig_bar.add_trace(
-                go.Bar(
-                    x=kurir_summary["Kurir"],
-                    y=kurir_summary["Omzet_Jt"],
-                    name="Omzet (Rp Jt)",
-                    marker_color=ORANGE,
-                    text=[fmt_id(v, 2) for v in kurir_summary["Omzet_Jt"]],
-                    textposition="outside",
-                    yaxis="y2",
-                    offsetgroup=1,
-                )
-            )
+            max_k_resi = float(kurir_summary["Resi"].max()) if len(kurir_summary) > 0 else 1.0
             fig_bar.update_layout(
-                barmode="group",
                 height=330,
                 margin=dict(l=10, r=10, t=22, b=10),
                 separators=",.",
@@ -1019,16 +953,14 @@ with tab1:
                 plot_bgcolor="#FFFFFF",
                 font=dict(family="Inter, sans-serif", color=NAVY),
                 xaxis=dict(title="Ekspedisi", showline=True, linecolor="#CBD5E1"),
-                yaxis=dict(title=dict(text="Resi", font=dict(color=ROYAL)), gridcolor="#EEF2F9", showline=True, linecolor="#CBD5E1"),
-                yaxis2=dict(
-                    title=dict(text="Omzet (Rp Jt)", font=dict(color=ORANGE)),
-                    overlaying="y",
-                    side="right",
-                    showgrid=False,
+                yaxis=dict(
+                    title="Total Resi",
+                    gridcolor="#EEF2F9",
                     showline=True,
                     linecolor="#CBD5E1",
+                    range=[0, max_k_resi * 1.18],
                 ),
-                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                showlegend=False,
             )
             st.plotly_chart(fig_bar, use_container_width=True)
 
@@ -1060,7 +992,6 @@ with tab1:
                 showlegend=False,
             )
             st.plotly_chart(fig_box, use_container_width=True)
-
 
 # Tab 2: Uji Stasioner & Model
 with tab2:
@@ -1202,64 +1133,58 @@ with tab3:
 
     if kurir_t3 == "Semua Ekspedisi":
         y_resi = df["total_resi"].astype(float)
-        y_omz = df["omzet_juta"].astype(float)
         m_resi = model_resi_global
-        m_omz = model_omz_global
-        fc_r = m_resi.get_forecast(steps=horizon)
-        fc_o = m_omz.get_forecast(steps=horizon)
+        fc_r = fc_resi_g
     else:
         y_resi = df[f"resi_{kurir_t3}"].astype(float)
-        y_omz = df[f"omzet_{kurir_t3}"].astype(float) / 1e6
         m_resi = SARIMAX(y_resi, order=(0, 0, 0), seasonal_order=(0, 1, 1, 7)).fit(disp=False)
-        m_omz = SARIMAX(y_omz, order=(0, 0, 0), seasonal_order=(1, 1, 1, 7)).fit(disp=False)
         fc_r = m_resi.get_forecast(steps=horizon)
-        fc_o = m_omz.get_forecast(steps=horizon)
 
     r_mean = np.maximum(0, fc_r.predicted_mean.values)
     r_ci = fc_r.conf_int(alpha=0.05)
     r_low, r_high = np.maximum(0, r_ci.iloc[:, 0].values), np.maximum(0, r_ci.iloc[:, 1].values)
 
-    o_mean = np.maximum(0, fc_o.predicted_mean.values)
-    o_ci = fc_o.conf_int(alpha=0.05)
-    o_low, o_high = np.maximum(0, o_ci.iloc[:, 0].values), np.maximum(0, o_ci.iloc[:, 1].values)
-
     k1, k2, k3 = st.columns(3)
     with k1:
-        st.markdown(kpi_card_html(f"Proyeksi Resi ({horizon} Hr)", fmt_id(r_mean.sum(), 1), "SARIMA Resi"), unsafe_allow_html=True)
+        st.markdown(kpi_card_html(f"Proyeksi Resi ({horizon} Hr)", fmt_id(r_mean.sum(), 1), "SARIMA(0,0,0)(0,1,1)7"), unsafe_allow_html=True)
     with k2:
-        st.markdown(kpi_card_html(f"Proyeksi Omzet ({horizon} Hr)", f"Rp {fmt_id(o_mean.sum(), 2)} Jt", "SARIMA Omzet"), unsafe_allow_html=True)
+        st.markdown(
+            kpi_card_html(
+                "Rata-rata Prediksi",
+                f"{fmt_id(r_mean.mean(), 2)} resi/hr",
+                f"Puncak {fmt_id(r_mean.max(), 1)} · Min {fmt_id(r_mean.min(), 1)}",
+            ),
+            unsafe_allow_html=True,
+        )
     with k3:
-        st.markdown(kpi_card_html("Total Data Historis", f"{fmt_id(y_resi.sum(), 0)} resi", f"Rp {fmt_id(y_omz.sum(), 2)} Jt", bg="#EEF2F9", txt="#475569"), unsafe_allow_html=True)
+        st.markdown(
+            kpi_card_html(
+                "Total Data Historis",
+                f"{fmt_id(y_resi.sum(), 0)} resi",
+                f"{n_days} hari observasi",
+                bg="#EEF2F9",
+                txt="#475569",
+            ),
+            unsafe_allow_html=True,
+        )
 
     st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
     with st.container(border=True):
-        hdr_l, hdr_r = st.columns([3, 1])
-        with hdr_l:
-            st.markdown(f"**Ramalan Harian {horizon} Hari ke Depan**")
-            st.caption(
-                f"Prediksi SARIMA(0,0,0)(0,1,1)7 · Interval kepercayaan 95% "
-                f"({tgl_id(future_dates[0])}–{tgl_id(future_dates[-1])})"
-            )
-        with hdr_r:
-            mode = st.radio("Metrik", ["Resi", "Omzet"], horizontal=True, label_visibility="collapsed", key="toggle_metrik")
+        st.markdown(f"**Ramalan Harian {horizon} Hari ke Depan ({kurir_t3})**")
+        st.caption(
+            f"Prediksi SARIMA(0,0,0)(0,1,1)7 · Interval kepercayaan 95% "
+            f"({tgl_id(future_dates[0])}–{tgl_id(future_dates[-1])})"
+        )
 
-        if mode == "Resi":
-            hist_vals, f_vals, f_low, f_high, y_title = y_resi, r_mean, r_low, r_high, "Resi / Hari"
-            avg_normal = float(df.loc[df["nama_hari_id"] != "Minggu",
-                                      "total_resi" if kurir_t3 == "Semua Ekspedisi" else f"resi_{kurir_t3}"].mean())
-            model_lbl = "Prediksi SARIMA"
-        else:
-            hist_vals, f_vals, f_low, f_high, y_title = y_omz, o_mean, o_low, o_high, "Omzet (Rp Juta)"
-            avg_normal = float(y_omz[df["nama_hari_id"] != "Minggu"].mean())
-            model_lbl = "Prediksi SARIMA Omzet"
-
+        avg_normal = float(df.loc[df["nama_hari_id"] != "Minggu",
+                                  "total_resi" if kurir_t3 == "Semua Ekspedisi" else f"resi_{kurir_t3}"].mean())
         all_dates_fc = pd.concat([df["tanggal"], pd.Series(future_dates)], ignore_index=True)
         tv_fc, tt_fc = build_tick_subset(all_dates_fc, max_ticks=11)
 
         fig_fc = go.Figure()
         fig_fc.add_trace(
             go.Scatter(
-                x=df["tanggal"], y=hist_vals,
+                x=df["tanggal"], y=y_resi,
                 mode="lines", name="Aktual",
                 line=dict(color=NAVY, width=2),
             )
@@ -1267,7 +1192,7 @@ with tab3:
         fig_fc.add_trace(
             go.Scatter(
                 x=list(future_dates) + list(future_dates[::-1]),
-                y=list(f_high) + list(f_low[::-1]),
+                y=list(r_high) + list(r_low[::-1]),
                 fill="toself",
                 fillcolor="rgba(40,47,142,0.14)",
                 line=dict(color="rgba(255,255,255,0)"),
@@ -1277,8 +1202,8 @@ with tab3:
         )
         fig_fc.add_trace(
             go.Scatter(
-                x=future_dates, y=f_vals,
-                mode="lines+markers", name=model_lbl,
+                x=future_dates, y=r_mean,
+                mode="lines+markers", name="Prediksi SARIMA",
                 line=dict(color=ROYAL, width=2.4),
                 marker=dict(size=5, color="#FFFFFF", line=dict(color=ROYAL, width=1.8)),
             )
@@ -1288,7 +1213,7 @@ with tab3:
             line_dash="dot",
             line_color=ORANGE,
             line_width=1.8,
-            annotation_text=f"Rata-rata Sen–Sab: {fmt_id(avg_normal, 1 if mode == 'Resi' else 2)}",
+            annotation_text=f"Rata-rata Sen–Sab: {fmt_id(avg_normal, 1)}",
             annotation_position="top left",
             annotation_font_color=ORANGE,
         )
@@ -1320,7 +1245,7 @@ with tab3:
                 tickcolor="#CBD5E1",
             ),
             yaxis=dict(
-                title=dict(text=y_title, font=dict(size=12, color="#475569")),
+                title=dict(text="Resi / Hari", font=dict(size=12, color="#475569")),
                 gridcolor="#EEF2F9",
                 showline=True,
                 linecolor="#CBD5E1",
@@ -1334,25 +1259,20 @@ with tab3:
 
     st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
     with st.container(border=True):
-        is_omz_mode = mode == "Omzet"
-        eval_series = y_omz if is_omz_mode else y_resi
         tr_n, test_pred, eval_mae, eval_rmse, eval_wape = run_holdout_eval(
-            tuple(eval_series.values.tolist()),
-            is_omzet=is_omz_mode,
+            tuple(y_resi.values.tolist()),
         )
         test_dates = df["tanggal"].iloc[tr_n:].reset_index(drop=True)
-        test_actual = eval_series.iloc[tr_n:].reset_index(drop=True)
+        test_actual = y_resi.iloc[tr_n:].reset_index(drop=True)
         test_n = len(test_dates)
-        unit_eval = "Rp Jt" if is_omz_mode else "resi"
-        dec_eval = 2 if is_omz_mode else 1
         wape_str = "-" if np.isnan(eval_wape) else f"{fmt_id(eval_wape, 2)}%"
 
-        st.markdown(f"**Evaluasi Data Uji 20% ({kurir_t3} · {mode})**")
+        st.markdown(f"**Evaluasi Data Uji 20% ({kurir_t3})**")
         st.markdown(
             f'<div class="chart-meta">'
             f'Latih {tr_n} hari · Uji {test_n} hari ({tgl_id(test_dates.iloc[0])}–{tgl_id(test_dates.iloc[-1])}) · '
-            f'MAE: {fmt_id(eval_mae, dec_eval)} {unit_eval} · '
-            f'RMSE: {fmt_id(eval_rmse, dec_eval)} {unit_eval} · '
+            f'MAE: {fmt_id(eval_mae, 2)} resi · '
+            f'RMSE: {fmt_id(eval_rmse, 2)} resi · '
             f'WAPE: {wape_str}'
             f'</div>',
             unsafe_allow_html=True,
@@ -1397,7 +1317,7 @@ with tab3:
                 tickcolor="#CBD5E1",
             ),
             yaxis=dict(
-                title=dict(text=y_title, font=dict(size=12, color="#475569")),
+                title=dict(text="Resi / Hari", font=dict(size=12, color="#475569")),
                 gridcolor="#EEF2F9",
                 showline=True,
                 linecolor="#CBD5E1",
@@ -1417,7 +1337,6 @@ with tab3:
                 "Prediksi Resi": np.round(r_mean, 1),
                 "Batas Bawah 95%": np.round(r_low, 1),
                 "Batas Atas 95%": np.round(r_high, 1),
-                "Prediksi Omzet (Rp Jt)": np.round(o_mean, 2),
             }
         )
         st.dataframe(fc_table, use_container_width=True, hide_index=True)
@@ -1435,7 +1354,6 @@ with tab4:
     st.markdown('<div class="page-title">Rekomendasi</div>', unsafe_allow_html=True)
     st.markdown('<div class="page-sub">Tindak Lanjut Operasional & Kemitraan Ekspedisi Delivo Solo</div>', unsafe_allow_html=True)
 
-    lion_omz = float(kurir_summary.loc[kurir_summary["Kurir"] == "Lion", "Omzet_Jt"].iloc[0])
     lion_resi = int(kurir_summary.loc[kurir_summary["Kurir"] == "Lion", "Resi"].iloc[0])
     wahana_resi = int(kurir_summary.loc[kurir_summary["Kurir"] == "WAHANA", "Resi"].iloc[0])
     lion_resi_share = float(lion_resi / tot_resi_all * 100) if tot_resi_all > 0 else 0.0
@@ -1448,7 +1366,6 @@ with tab4:
     max_upper_95 = float(np.max(fc_g_high))
     _, _, _, _, eval_wape_global = run_holdout_eval(
         tuple(df["total_resi"].astype(float).values.tolist()),
-        is_omzet=False,
     )
     wape_global_str = "-" if np.isnan(eval_wape_global) else f"{fmt_id(eval_wape_global, 2)}%"
 
@@ -1475,7 +1392,7 @@ with tab4:
               <div class="rec-metric">{fmt_id(top2_share, 2)}% volume</div>
               <div class="rec-facts">
                 WAHANA menyumbang {fmt_id(wahana_share, 2)}% ({fmt_id(wahana_resi, 0)} resi).<br>
-                Lion menyumbang {fmt_id(lion_resi_share, 2)}% ({fmt_id(lion_resi, 0)} resi, Rp {fmt_id(lion_omz, 2)} Jt).
+                Lion menyumbang {fmt_id(lion_resi_share, 2)}% ({fmt_id(lion_resi, 0)} resi).
               </div>
             </div>
             <div class="rec-action">
@@ -1508,8 +1425,8 @@ with tab4:
             <div class="proj-val">{fmt_id(pred_resi_g_sum, 1)} resi</div>
           </div>
           <div>
-            <div class="proj-label">Proyeksi Omzet</div>
-            <div class="proj-val">Rp {fmt_id(pred_omz_g_sum, 2)} Jt</div>
+            <div class="proj-label">Rata-rata Prediksi</div>
+            <div class="proj-val">{fmt_id(pred_resi_g_mean, 2)} resi/hari</div>
           </div>
           <div>
             <div class="proj-label">Model Aktif</div>
