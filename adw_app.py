@@ -671,8 +671,8 @@ def run_holdout_eval(y_values: tuple, is_omzet: bool = False):
 # Path aset & fallback logo DELIVO (base64 agar tetap tampil walau file gambar belum ada)
 BASE_DIR = Path(__file__).resolve().parent
 DATA_CANDIDATES = [
-    BASE_DIR / "dataset_final_harian_92hari.csv",
-    Path("dataset_final_harian_92hari.csv"),
+    BASE_DIR / "dataset_harian_delivo.csv",
+    Path("dataset_harian_delivo.csv"),
 ]
 LOGO_CANDIDATES = [
     BASE_DIR / "Logo DELIVO.png",
@@ -796,7 +796,7 @@ def load_logo_b64() -> str:
 
 
 # Sidebar
-DATA_PATH = next((p for p in DATA_CANDIDATES if p.exists()), Path("dataset_final_harian_92hari.csv"))
+DATA_PATH = next((p for p in DATA_CANDIDATES if p.exists()), Path("dataset_harian_delivo.csv"))
 LOGO_B64 = load_logo_b64()
 
 with st.sidebar:
@@ -821,14 +821,14 @@ with st.sidebar:
     if DATA_PATH.exists():
         df_source = DATA_PATH
         st.markdown(
-            '<div class="dataset-pill"><span>dataset_final_harian_92hari.csv</span>'
+            '<div class="dataset-pill"><span>dataset_harian_delivo.csv</span>'
             '<span style="color:#16A34A;font-weight:700;">Aktif</span></div>',
             unsafe_allow_html=True,
         )
     else:
         uploaded = st.file_uploader("Unggah dataset CSV", type=["csv"], label_visibility="collapsed")
         if uploaded is None:
-            st.warning("Letakkan `dataset_final_harian_92hari.csv` di folder yang sama dengan `adw_app.py`, atau unggah di atas.")
+            st.warning("Letakkan `dataset_harian_delivo.csv` di folder yang sama dengan `adw_app.py`, atau unggah di atas.")
             st.stop()
         df_source = uploaded
         st.markdown(
